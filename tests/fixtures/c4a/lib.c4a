@@ -1,0 +1,4 @@
+PROC shared
+  CLICK `#shared`
+ENDPROC
+SETVAR who = "inc"

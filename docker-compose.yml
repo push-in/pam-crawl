@@ -1,0 +1,78 @@
+# pam-crawl HTTP API (crawl4ai-compatible) on http://127.0.0.1:11235
+#
+#   docker compose up -d                                   # browserless server
+#   docker compose --profile browser up -d crawl-browser   # + Chromium renderer on :11236
+#
+# Set CRAWL_API_TOKEN in the environment or an .env file to require a Bearer token.
+
+x-crawl-env: &crawl-env
+  CRAWL_API_TOKEN: ${CRAWL_API_TOKEN:-}
+  CRAWL_WORKERS: ${CRAWL_WORKERS:-2}
+  CRAWL_MAX_CONCURRENCY: ${CRAWL_MAX_CONCURRENCY:-16}
+  CRAWL_MAX_PAGES: ${CRAWL_MAX_PAGES:-100}
+  CRAWL_DEADLINE: ${CRAWL_DEADLINE:-120}
+  CRAWL_CACHE: ${CRAWL_CACHE:-}
+  # LLM endpoints (/llm, /md f=llm, /extract with an LLM): any Pam\Crawl\Llm provider key
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
+services:
+  crawl:
+    build:
+      context: .
+      target: server
+    image: pam-crawl:latest
+    restart: unless-stopped
+    init: false # tini is the image entrypoint
+    ports:
+      - "${CRAWL_BIND:-127.0.0.1}:${CRAWL_PUBLISH_PORT:-11235}:11235"
+    environment: *crawl-env
+    volumes:
+      - crawl-data:/data
+    mem_limit: 512m
+    cpus: 1.0
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+          pids: 256
+    healthcheck:
+      test: ["CMD", "pam", "-r", "exit(str_contains((string) @file_get_contents('http://127.0.0.1:11235/health'), '\"ok\"') ? 0 : 1);"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  crawl-browser:
+    profiles: ["browser"]
+    build:
+      context: .
+      target: browser
+    image: pam-crawl:browser
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11236:11235"
+    environment: *crawl-env
+    volumes:
+      - crawl-data:/data
+    shm_size: 1g
+    mem_limit: 2g
+    cpus: 2.0
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "2.0"
+          pids: 512
+
+volumes:
+  crawl-data:

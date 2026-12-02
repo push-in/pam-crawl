@@ -1,0 +1,26 @@
+#!/usr/bin/env pam
+<?php
+
+declare(strict_types=1);
+
+// Package autoloader: Composer bin proxy, installed dependency, or a checkout.
+$candidates = [$GLOBALS['_composer_autoload_path'] ?? null, __DIR__ . '/../../../autoload.php', __DIR__ . '/../vendor/autoload.php'];
+foreach (array_filter($candidates) as $autoload) {
+    if (is_file($autoload)) {
+        require_once $autoload;
+        break;
+    }
+}
+// The current project's autoloader too, so --extract-class finds application DTOs.
+$project = getcwd() . '/vendor/autoload.php';
+if (is_file($project) && !in_array(realpath($project), array_map(realpath(...), get_included_files()), true)) {
+    require_once $project;
+}
+unset($candidates, $autoload, $project);
+
+if (!class_exists(Pam\Crawl\Cli\Application::class)) {
+    fwrite(STDERR, "crawl: Composer autoloader not found; run `pam composer install`.\n");
+    exit(1);
+}
+
+exit(Pam\Crawl\Cli\Application::main($argv));

@@ -1,0 +1,2850 @@
+[
+ {
+  "script": "GO https://example.com\nWAIT 3\nWAIT `#x` 5\nWAIT \"Hello\"\nCLICK `button.a`\nCLICK 10 20",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "window.location.href = 'https://example.com';",
+    "await new Promise(r=>setTimeout(r,3.0*1000));",
+    "await new Promise((res,rej)=>{\n  const max = 5000, t0 = performance.now();\n  const id = setInterval(()=>{\n    if(document.querySelector('#x')){clearInterval(id);res();}\n    else if(performance.now()-t0>max){clearInterval(id);rej('WAIT selector timeout');}\n  },100);\n});",
+    "await new Promise((res,rej)=>{\n  const max=10000,t0=performance.now();\n  const id=setInterval(()=>{\n    if(document.body.innerText.includes(`Hello`)){clearInterval(id);res();}\n    else if(performance.now()-t0>max){clearInterval(id);rej('WAIT text timeout');}\n  },100);\n});",
+    "(()=>{\n  const el=document.querySelector('button.a');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "(()=>{\n  const el=document.elementFromPoint(10,20);\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 6,
+    "statementCount": 6
+   }
+  }
+ },
+ {
+  "script": "WAIT 0.5\nWAIT 1e3\nWAIT .25\nWAIT 2 0\nWAIT `a[href='x']` 3\nWAIT \"say `hi`\" 2",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "await new Promise(r=>setTimeout(r,0.5*1000));",
+    "await new Promise(r=>setTimeout(r,1000.0*1000));",
+    "await new Promise(r=>setTimeout(r,0.25*1000));",
+    "await new Promise(r=>setTimeout(r,2.0*1000));",
+    "await new Promise((res,rej)=>{\n  const max = 3000, t0 = performance.now();\n  const id = setInterval(()=>{\n    if(document.querySelector('a[href=\\'x\\']')){clearInterval(id);res();}\n    else if(performance.now()-t0>max){clearInterval(id);rej('WAIT selector timeout');}\n  },100);\n});",
+    "await new Promise((res,rej)=>{\n  const max=2000,t0=performance.now();\n  const id=setInterval(()=>{\n    if(document.body.innerText.includes(`say \\`hi\\``)){clearInterval(id);res();}\n    else if(performance.now()-t0>max){clearInterval(id);rej('WAIT text timeout');}\n  },100);\n});"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 6,
+    "statementCount": 6
+   }
+  }
+ },
+ {
+  "script": "DOUBLE_CLICK `.item`\nRIGHT_CLICK `#ctx`\nDOUBLE_CLICK 5 6\nRIGHT_CLICK 7 8",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('.item');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0,detail:2}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('#ctx');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,detail:1}));\n  }\n})();",
+    "(()=>{\n  const el=document.elementFromPoint(5,6);\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "(()=>{\n  const el=document.elementFromPoint(7,8);\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4,
+    "statementCount": 4
+   }
+  }
+ },
+ {
+  "script": "MOVE 100 200\nDRAG 1 2 3 4",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "document.dispatchEvent(new MouseEvent('mousemove',{clientX:100,clientY:200,bubbles:true}));",
+    "(()=>{\n  const s=document.elementFromPoint(1,2);\n  if(!s) return;\n  s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:1,clientY:2}));\n  document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:3,clientY:4}));\n  document.dispatchEvent(new MouseEvent('mouseup',  {bubbles:true,clientX:3,clientY:4}));\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "SCROLL DOWN\nSCROLL up 300\nSCROLL Left 10\nSCROLL RIGHT 0",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "window.scrollBy(0,500);",
+    "window.scrollBy(0,-300);",
+    "window.scrollBy(-10,0);",
+    "window.scrollBy(0,0);"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4,
+    "statementCount": 4
+   }
+  }
+ },
+ {
+  "script": "TYPE \"hello world\"\nTYPE \"it's\"\nTYPE CLICK\nTYPE $missing",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'hello world';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'it\\'s';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'CLICK';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += '$missing';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4,
+    "statementCount": 4
+   }
+  }
+ },
+ {
+  "script": "CLEAR `input[name='q']`\nSET `#email` \"a@b.c\"\nSET `#x` `raw`\nSET `#y` $v",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('input[name=\\'q\\']');\n  if(el && 'value' in el){\n    el.value = '';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('#email');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = 'a@b.c';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('#x');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = 'raw';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('#y');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = '$v';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4,
+    "statementCount": 4
+   }
+  }
+ },
+ {
+  "script": "PRESS Enter\nKEY_DOWN Shift\nKEY_UP Shift\nPRESS Control+a",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));document.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',bubbles:true}));",
+    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift',bubbles:true}));",
+    "document.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));",
+    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Control+a',bubbles:true}));document.dispatchEvent(new KeyboardEvent('keyup',{key:'Control+a',bubbles:true}));"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4,
+    "statementCount": 4
+   }
+  }
+ },
+ {
+  "script": "EVAL `console.log('hi')`\nEVAL `let a = 1;\nconsole.log(a)`",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  try {\n    console.log('hi');\n  } catch (e) {\n    console.error('C4A-Script EVAL error:', e);\n  }\n})();",
+    "(()=>{\n                  try {\n                    let a = 1;\nconsole.log(a);\n                  } catch (e) {\n                    console.error('C4A-Script EVAL error:', e);\n                  }\n                })();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "SETVAR user = \"tom\"\nSETVAR $n = 5\nSETVAR js = `x`\nTYPE $user\nEVAL `console.log('$user', $n, $js)`\nSET `#u` $user\nSETVAR user = \"bob\"\nTYPE $user",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'tom';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  try {\n    console.log('tom', 5, x);\n  } catch (e) {\n    console.error('C4A-Script EVAL error:', e);\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('#u');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = 'tom';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'bob';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 8,
+    "statementCount": 4
+   }
+  }
+ },
+ {
+  "script": "PROC login\n  SET `input[name=\"username\"]` $user\n  SET `input[name=\"password\"]` $pass\n  CLICK `button.submit`\nENDPROC\n\nSETVAR user = \"tom@crawl4ai.com\"\nSETVAR pass = \"hunter2\"\n\nGO https://example.com/login\nWAIT `input[name=\"username\"]` 10\nlogin\nWAIT 3\nEVAL `console.log('logged in')`",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "window.location.href = 'https://example.com/login';",
+    "await new Promise((res,rej)=>{\n  const max = 10000, t0 = performance.now();\n  const id = setInterval(()=>{\n    if(document.querySelector('input[name=\"username\"]')){clearInterval(id);res();}\n    else if(performance.now()-t0>max){clearInterval(id);rej('WAIT selector timeout');}\n  },100);\n});",
+    "(()=>{\n  const el=document.querySelector('input[name=\"username\"]');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = 'tom@crawl4ai.com';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('input[name=\"password\"]');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = 'hunter2';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('button.submit');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "await new Promise(r=>setTimeout(r,3.0*1000));",
+    "(()=>{\n  try {\n    console.log('logged in');\n  } catch (e) {\n    console.error('C4A-Script EVAL error:', e);\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 14,
+    "statementCount": 7
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `.cookie`) THEN CLICK `.accept`\nIF (NOT EXISTS `.x`) THEN SCROLL DOWN ELSE SCROLL UP\nIF (`window.innerWidth < 768`) THEN CLICK `.menu`",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "if (!!document.querySelector('.cookie')) {\n                      (()=>{\n  const el=document.querySelector('.accept');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    }",
+    "if (!(!!document.querySelector('.x'))) {\n  window.scrollBy(0,500);\n} else {\n  window.scrollBy(0,-500);\n}",
+    "if (window.innerWidth < 768) {\n                      (()=>{\n  const el=document.querySelector('.menu');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 3
+   }
+  }
+ },
+ {
+  "script": "PROC p\n  CLICK `.a`\n  # comment\n  CLICK `.b`\nENDPROC\nIF (EXISTS `.z`) THEN p ELSE WAIT 1\nREPEAT (p, 2)",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "if (!!document.querySelector('.z')) {\n                      (()=>{\n  const el=document.querySelector('.a');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n(()=>{\n  const el=document.querySelector('.b');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    } else {\n                      await new Promise(r=>setTimeout(r,1.0*1000));\n                    }",
+    "for (let _i = 0; _i < 2; _i++) {\n                      (()=>{\n  const el=document.querySelector('.a');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n(()=>{\n  const el=document.querySelector('.b');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 7,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "REPEAT (SCROLL DOWN 200, 5)\nREPEAT (CLICK `.more`, `document.querySelectorAll('.more').length`)\nREPEAT (CLICK `.x`, 2.5)",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "for (let _i = 0; _i < 5; _i++) {\n  window.scrollBy(0,200);\n}",
+    "(()=>{\n                      const _count = document.querySelectorAll('.more').length;\n                      if (typeof _count === 'number') {\n                        for (let _i = 0; _i < _count; _i++) {\n                          (()=>{\n  const el=document.querySelector('.more');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                        }\n                      } else if (_count) {\n                        (()=>{\n  const el=document.querySelector('.more');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                      }\n                    })();",
+    "(()=>{\n                      const _count = 2.5;\n                      if (typeof _count === 'number') {\n                        for (let _i = 0; _i < _count; _i++) {\n                          (()=>{\n  const el=document.querySelector('.x');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                        }\n                      } else if (_count) {\n                        (()=>{\n  const el=document.querySelector('.x');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                      }\n                    })();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 3
+   }
+  }
+ },
+ {
+  "script": "# only comments\n# here\n",
+  "expected": {
+   "success": true,
+   "jsCode": [],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 0
+   }
+  }
+ },
+ {
+  "script": "",
+  "expected": {
+   "success": true,
+   "jsCode": [],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1,
+    "statementCount": 0
+   }
+  }
+ },
+ {
+  "script": "RELOAD\nBACK\nFORWARD",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "window.location.reload();",
+    "window.history.back();",
+    "window.history.forward();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 3
+   }
+  }
+ },
+ {
+  "script": "p\nPROC p\nCLICK `.late`\nENDPROC\np",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('.late');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "(()=>{\n  const el=document.querySelector('.late');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 5,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "REPEAT (IF (EXISTS `.next`) THEN CLICK `.next`, 3)",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "for (let _i = 0; _i < 3; _i++) {\n                      if (!!document.querySelector('.next')) {\n                      (()=>{\n  const el=document.querySelector('.next');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    }\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1,
+    "statementCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `.a`) THEN REPEAT (CLICK `.b`, 2) ELSE EVAL `1`",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "if (!!document.querySelector('.a')) {\n                      for (let _i = 0; _i < 2; _i++) {\n                      (()=>{\n  const el=document.querySelector('.b');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    }\n                    } else {\n                      (()=>{\n  try {\n    1;\n  } catch (e) {\n    console.error('C4A-Script EVAL error:', e);\n  }\n})();\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1,
+    "statementCount": 1
+   }
+  }
+ },
+ {
+  "script": "USE \"lib.c4a\"\nshared\nTYPE $who",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('#shared');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'inc';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `.btn`) CLICK `.btn`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E001",
+     "severity": "error",
+     "message": "Missing 'THEN' keyword after IF condition",
+     "location": {
+      "line": 1,
+      "column": 20,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `.btn`) CLICK `.btn`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 19,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add 'THEN' after the condition",
+       "fix": "IF (EXISTS `.btn`) THEN CLICK `.btn`"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "PROC foo\n  CLICK `a`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 2,
+      "column": 9,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "  CLICK `a`",
+      "lineBefore": "PROC foo",
+      "lineAfter": null,
+      "marker": {
+       "start": 8,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `.btn` THEN CLICK `.btn`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E002",
+     "severity": "error",
+     "message": "Missing closing parenthesis ')'",
+     "location": {
+      "line": 1,
+      "column": 19,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `.btn` THEN CLICK `.btn`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 18,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add closing parenthesis at the end of the condition",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "REPEAT (CLICK `.a` 3)",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 20,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "REPEAT (CLICK `.a` 3)",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 19,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK button.submit",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E006",
+     "severity": "error",
+     "message": "Selector must be wrapped in backticks",
+     "location": {
+      "line": 1,
+      "column": 7,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK button.submit",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 6,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Wrap the selector in backticks",
+       "fix": "`button`"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK .btn",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E006",
+     "severity": "error",
+     "message": "Selector must be wrapped in backticks",
+     "location": {
+      "line": 1,
+      "column": 7,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK .btn",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 6,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Wrap the selector in backticks",
+       "fix": "CLICK `.btn`"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "WAIT 2\nfoo\nWAIT 1",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'foo'",
+     "location": {
+      "line": 2,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "foo",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC foo\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3
+   }
+  }
+ },
+ {
+  "script": "GO example.com",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'example'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 4,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "GO example.com",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 3,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK `a` `b`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 11,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK `a` `b`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 10,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK `a`)",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 10,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK `a`)",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 9,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "ENDPROC",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'ENDPROC'",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "ENDPROC",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC ENDPROC\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "WAIT",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "WAIT",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "SCROLL SIDEWAYS",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'SIDEWAYS'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 8,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "SCROLL SIDEWAYS",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 7,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "PRESS @",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Invalid character at position 7",
+     "location": {
+      "line": 1,
+      "column": 7,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "PRESS @",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 6,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "click `x`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 7,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "click `x`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 6,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "SETVAR x 5",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected '5'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 10,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "SETVAR x 5",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 9,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "TYPE 'single'",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Invalid character at position 6",
+     "location": {
+      "line": 1,
+      "column": 6,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "TYPE 'single'",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 5,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "WAIT `a` 2.5",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Error trying to process rule \"wait_cmd\":\n\ninvalid literal for int() with base 10: Token('NUMBER', '2.5')",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "WAIT `a` 2.5",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK 1.5 2",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Error trying to process rule \"click\":\n\ninvalid literal for int() with base 10: Token('NUMBER', '1.5')",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK 1.5 2",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "REPEAT (CLICK `a`)",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 18,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "REPEAT (CLICK `a`)",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 17,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`) THEN PROC",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'PROC'",
+     "location": {
+      "line": 1,
+      "column": 22,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `a`) THEN PROC",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 21,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC PROC\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "SET `#a`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 5,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "SET `#a`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 4,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "USE \"loop1.c4a\"",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E999",
+     "severity": "error",
+     "message": "Circular include {root}/loop1.c4a",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "USE \"loop1.c4a\"",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "USE \"missing.c4a\"",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "[Errno 2] No such file or directory: '{root}/missing.c4a'",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "USE \"missing.c4a\"",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "PROC r\n  r\nENDPROC\nr",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "maximum recursion depth exceeded while calling a Python object",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "PROC r",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`) THEN SETVAR x = 1",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unhandled op SETVAR",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `a`) THEN SETVAR x = 1",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`) THEN nothere",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'nothere'",
+     "location": {
+      "line": 1,
+      "column": 22,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `a`) THEN nothere",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 21,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC nothere\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK `a`\n  5",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 2,
+      "column": 3,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "  5",
+      "lineBefore": "CLICK `a`",
+      "lineAfter": null,
+      "marker": {
+       "start": 2,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2
+   }
+  }
+ },
+ {
+  "script": "PROC outer\n  PROC inner\n    CLICK `x`\n  ENDPROC\n  inner\nENDPROC\nouter",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'inner'",
+     "location": {
+      "line": 5,
+      "column": 3,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "  inner",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 2,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC inner\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 7
+   }
+  }
+ },
+ {
+  "script": "WAIT 3s",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 's'",
+     "location": {
+      "line": 1,
+      "column": 7,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "WAIT 3s",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 6,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC s\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK `a` ELSE",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'ELSE'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 11,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK `a` ELSE",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 10,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF EXISTS `a` THEN CLICK `b`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'EXISTS'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 4,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF EXISTS `a` THEN CLICK `b`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 3,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "GO https://x.com\n\nCLICK `héllo` ü",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E006",
+     "severity": "error",
+     "message": "Selector must be wrapped in backticks",
+     "location": {
+      "line": 3,
+      "column": 15,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK `héllo` ü",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 14,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Wrap the selector in backticks",
+       "fix": "CLICK ``héllo`` ü"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3
+   }
+  }
+ },
+ {
+  "script": "GO https://x.com\r\nCLICK `a`\r\n",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "window.location.href = 'https://x.com';",
+    "(()=>{\n  const el=document.querySelector('a');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "\tCLICK\t`a`  \n\n\n   WAIT 1",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('a');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "await new Promise(r=>setTimeout(r,1.0*1000));"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 4,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "THEN",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'THEN'",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "THEN",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC THEN\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`) THEN IF (EXISTS `b`) THEN CLICK `c` ELSE CLICK `d`",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "if (!!document.querySelector('a')) {\n                      if (!!document.querySelector('b')) {\n                      (()=>{\n  const el=document.querySelector('c');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    } else {\n                      (()=>{\n  const el=document.querySelector('d');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();\n                    }\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1,
+    "statementCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (NOT NOT EXISTS `a`) THEN EVAL `x()`",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "if (!(!(!!document.querySelector('a')))) {\n                      (()=>{\n  try {\n    x();\n  } catch (e) {\n    console.error('C4A-Script EVAL error:', e);\n  }\n})();\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1,
+    "statementCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`) THEN ghost ELSE CLICK `b`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'ghost'",
+     "location": {
+      "line": 1,
+      "column": 22,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `a`) THEN ghost ELSE CLICK `b`",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 21,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC ghost\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK `héllo` ü",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E006",
+     "severity": "error",
+     "message": "Selector must be wrapped in backticks",
+     "location": {
+      "line": 1,
+      "column": 15,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "CLICK `héllo` ü",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 14,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Wrap the selector in backticks",
+       "fix": "CLICK ``héllo`` ü"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "SET `ü` \"ë\" @",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Invalid character at position 13",
+     "location": {
+      "line": 1,
+      "column": 13,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "SET `ü` \"ë\" @",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 12,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "TYPE",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "TYPE",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 4,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 3,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`)",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 15,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `a`)",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 14,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "REPEAT (CLICK `a`, )",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected ')'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 20,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "REPEAT (CLICK `a`, )",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 19,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "REPEAT CLICK `a`, 3)",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'CLICK'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 8,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "REPEAT CLICK `a`, 3)",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 7,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "SETVAR = 3",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected '='. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 8,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "SETVAR = 3",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 7,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "PROC\nENDPROC",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 2,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "ENDPROC",
+      "lineBefore": "PROC",
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2
+   }
+  }
+ },
+ {
+  "script": "PROC a\nENDPROC\nENDPROC",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'ENDPROC'. Expected: ...",
+     "location": {
+      "line": 3,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "ENDPROC",
+      "lineBefore": "ENDPROC",
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 3
+   }
+  }
+ },
+ {
+  "script": "WAIT \"unterminated",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Invalid character at position 6",
+     "location": {
+      "line": 1,
+      "column": 6,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "WAIT \"unterminated",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 5,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "EVAL `unterminated",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Invalid character at position 6",
+     "location": {
+      "line": 1,
+      "column": 6,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "EVAL `unterminated",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 5,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK `a` # trailing comment\nSCROLL DOWN 100 # c",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('a');\n  if(el){\n    el.focus&&el.focus();\n    el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0,detail:1}));\n  }\n})();",
+    "window.scrollBy(0,100);"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "USE lib",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'lib'. Expected: ...",
+     "location": {
+      "line": 1,
+      "column": 5,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "USE lib",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 4,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "USE \"lib.c4a\"\nUSE \"lib.c4a\"",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E999",
+     "severity": "error",
+     "message": "Circular include {root}/lib.c4a",
+     "location": {
+      "line": 1,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "USE \"lib.c4a\"",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2
+   }
+  }
+ },
+ {
+  "script": "SCROLL DOWNTOWN",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure 'TOWN'",
+     "location": {
+      "line": 1,
+      "column": 12,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "SCROLL DOWNTOWN",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 11,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC TOWN\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "PRESS Arrow_Down",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "runtime",
+     "code": "E005",
+     "severity": "error",
+     "message": "Undefined procedure '_Down'",
+     "location": {
+      "line": 1,
+      "column": 12,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "PRESS Arrow_Down",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 11,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Define the procedure before using it",
+       "fix": "PROC _Down\n  # commands here\nENDPROC"
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "WAIT 1e20\nWAIT 0.0001\nWAIT 0.00001\nWAIT 123456789.125\nWAIT 1.10",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "await new Promise(r=>setTimeout(r,1e+20*1000));",
+    "await new Promise(r=>setTimeout(r,0.0001*1000));",
+    "await new Promise(r=>setTimeout(r,1e-05*1000));",
+    "await new Promise(r=>setTimeout(r,123456789.125*1000));",
+    "await new Promise(r=>setTimeout(r,1.1*1000));"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 5,
+    "statementCount": 5
+   }
+  }
+ },
+ {
+  "script": "SETVAR a = \"x\"\nPROC p\n  TYPE $a\nENDPROC\np\nSETVAR a = \"y\"\np\nIF (`1`) THEN p",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'x';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'x';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();",
+    "if (1) {\n                      (()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'x';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();\n                    }"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 8,
+    "statementCount": 3
+   }
+  }
+ },
+ {
+  "script": "GO https://a.b/c?d=1&e='x'",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "window.location.href = 'https://a.b/c?d=1&e='x'';"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1,
+    "statementCount": 1
+   }
+  }
+ },
+ {
+  "script": "MOVE 1",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 6,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "MOVE 1",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 5,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "DRAG 1 2 3",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 10,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "DRAG 1 2 3",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 9,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "CLICK 5\nfoo",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E999",
+     "severity": "error",
+     "message": "Unexpected 'foo'. Expected: ...",
+     "location": {
+      "line": 2,
+      "column": 1,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "foo",
+      "lineBefore": "CLICK 5",
+      "lineAfter": null,
+      "marker": {
+       "start": 0,
+       "length": 1
+      }
+     },
+     "suggestions": [],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2
+   }
+  }
+ },
+ {
+  "script": "WAIT `#a` 5 6",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 13,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "WAIT `#a` 5 6",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 12,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `.a`) THEN CLICK `.b` ELSE",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E004",
+     "severity": "error",
+     "message": "Unexpected end of script",
+     "location": {
+      "line": 1,
+      "column": 34,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `.a`) THEN CLICK `.b` ELSE",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 33,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Check for missing ENDPROC",
+       "fix": null
+      },
+      {
+       "message": "Ensure all procedures are properly closed",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ },
+ {
+  "script": "  \n  ",
+  "expected": {
+   "success": true,
+   "jsCode": [],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2,
+    "statementCount": 0
+   }
+  }
+ },
+ {
+  "script": "CLICK `x`\nclick `y`",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 2,
+      "column": 7,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "click `y`",
+      "lineBefore": "CLICK `x`",
+      "lineAfter": null,
+      "marker": {
+       "start": 6,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2
+   }
+  }
+ },
+ {
+  "script": "REPEAT (WAIT 1, 3)\nREPEAT (WAIT 1 2, 3)",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "for (let _i = 0; _i < 3; _i++) {\n  await new Promise(r=>setTimeout(r,1.0*1000));\n}",
+    "for (let _i = 0; _i < 3; _i++) {\n  await new Promise(r=>setTimeout(r,1.0*1000));\n}"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "SET `#a` \"it\\\"s\"\nTYPE \"a\\\\\"",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "(()=>{\n  const el=document.querySelector('#a');\n  if(el && 'value' in el){\n    el.value = '';\n    el.focus&&el.focus();\n    el.value = 'it\\\"s';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n    el.dispatchEvent(new Event('change',{bubbles:true}));\n  }\n})();",
+    "(()=>{\n  const el=document.activeElement;\n  if(el){\n    el.value += 'a\\\\';\n    el.dispatchEvent(new Event('input',{bubbles:true}));\n  }\n})();"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2,
+    "statementCount": 2
+   }
+  }
+ },
+ {
+  "script": "KEY_DOWN\nShift",
+  "expected": {
+   "success": true,
+   "jsCode": [
+    "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Shift',bubbles:true}));"
+   ],
+   "errors": [],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 2,
+    "statementCount": 1
+   }
+  }
+ },
+ {
+  "script": "IF (EXISTS `a`) THEN USE \"x\"",
+  "expected": {
+   "success": false,
+   "jsCode": null,
+   "errors": [
+    {
+     "type": "syntax",
+     "code": "E003",
+     "severity": "error",
+     "message": "Missing comma ',' in command",
+     "location": {
+      "line": 1,
+      "column": 26,
+      "endLine": null,
+      "endColumn": null
+     },
+     "context": {
+      "sourceLine": "IF (EXISTS `a`) THEN USE \"x\"",
+      "lineBefore": null,
+      "lineAfter": null,
+      "marker": {
+       "start": 25,
+       "length": 1
+      }
+     },
+     "suggestions": [
+      {
+       "message": "Add comma between arguments",
+       "fix": null
+      }
+     ],
+     "documentationUrl": null
+    }
+   ],
+   "warnings": [],
+   "metadata": {
+    "lineCount": 1
+   }
+  }
+ }
+]

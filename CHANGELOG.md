@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-02
+
+### Added
+- crwl CLI parity: `crawl examples`, `crawl config list|get|set|unset` (persistent defaults in
+  `$XDG_CONFIG_HOME/pam-crawl/config.json`: LLM provider/token as env reference, verbose, cache
+  mode, user agent mode, browser headless/type, JSON ensure ASCII; secrets never printed in full),
+  `crawl browser status|start|stop|view|restart`, `crawl cdp`, `crawl profiles create|list|delete`
+  and `crawl shrink` (delegated to pushinbr/pam-crawl-browser, install hint and exit 2 without it),
+  crawl flags `--render`, `--engine`, `--profile/-p`, `--cdp URL|builtin`, `--[no-]headless` and
+  crwl's `-b browser_mode=builtin,cdp_url=,user_data_dir=,headless=,browser_type=`.
+- MCP tools `screenshot` (image content), `pdf` (embedded resource) and `execute_js`; legacy
+  HTTP+SSE transport (`GET /mcp/sse` + `POST /mcp/messages/?session_id=`) with file-backed,
+  bounded session queues shared by all workers; `GET /mcp/ws` answers 501 with the reason.
+- Integration suite: `server.php` + webhook receiver under `php -S` (webhook delivery, MCP SSE).
+- Concurrent HTTP engine on `curl_multi`: HTTP/2 multiplexing, keep-alive, br/zstd/gzip,
+  per-host limits, politeness delay and jitter, adaptive back-off on 429/503, retries with
+  `Retry-After`, robots.txt (RFC 9309), proxies with rotation, cookie sessions, downloads
+  streamed to disk, TLS certificate capture, realistic user agents with client hints,
+  cooperative waiting inside PAM request Fibers.
+- HTTP cache on SQLite with conditional revalidation (`ETag` / `Last-Modified`) and crawl4ai cache modes.
+- HTML → Markdown converter (GFM tables, code fences with language, citations and references).
+- Main-content extraction (`$page->content`), crawl4ai pruning and BM25 filters, LLM filter.
+- Links, media, tables (rowspan/colspan grid), metadata, JSON-LD, feeds, JSON and PDF pages.
+- Tier-1 hydration data without JavaScript: Next.js (pages and app router flight data),
+  Nuxt 2/3 (devalue), Remix, Apollo/Redux and other state globals.
+- Typed extraction into PHP objects with attributes, crawl4ai JSON CSS/XPath schemas,
+  regex extraction with the crawl4ai pattern library, chunking strategies.
+- LLM layer (OpenAI-compatible, Anthropic, Gemini): extraction, schema generation with
+  validation, learn-once extraction, table extraction, question answering.
+- Deep crawling (BFS, DFS, best-first) with URL filters and scorers, sitemap seeding,
+  URL seeder (sitemap + Common Crawl), link preview, domain mapper, adaptive crawler.
+- Change monitoring with diffs, near-duplicate detection (SimHash), JSONL/CSV export, stats.
+- Embeddings client (`Llm\Embeddings`: OpenAI-compatible, Ollama, LM Studio, vLLM, Gemini;
+  batching, retries, bounded LRU cache, cosine helpers), crawl4ai `CosineStrategy`
+  (`Extract\CosineExtraction`, SciPy-compatible hierarchical clustering in `Text\Hierarchical`)
+  and the adaptive crawler's `embedding` strategy.
+- C4A-Script compiler (`Script\C4a`), `Crawler::script()` and `--c4a`.
+- Crawler Hub (`Hub\Hub`, `#[AsCrawler]`) with a built-in `article` crawler.
+- Server: `/playground`, `/dashboard` (`/monitor`), `/metrics?format=json`, `GET /ask`,
+  `POST /screenshot`, `POST /pdf`, `POST /execute_js` (browser plugin; 501 without it).
+- Dockerfile (multi-stage, non-root, healthcheck) and docker-compose with a `browser` profile.

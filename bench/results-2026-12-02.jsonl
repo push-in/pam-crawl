@@ -1,0 +1,12 @@
+{"tool": "pam-crawl", "pages": 460, "seconds": 3.272, "pages_per_sec": 140.6, "html_mb": 21.3, "md_mb": 6.41, "fit_mb": 4.77, "peak_rss_mb": 89.5, "tree_peak_rss_mb": 93.8, "tree_cpu_s": 3.3}
+{"tool": "crawl4ai-http", "pages": 460, "seconds": 58.218, "pages_per_sec": 7.9, "html_mb": 21.2, "md_mb": 8.25, "fit_mb": 6.67, "tree_peak_rss_mb": 524.7, "tree_cpu_s": 60.8}
+{"tool": "crawl4ai-browser", "pages": 449, "seconds": 70.935, "pages_per_sec": 6.3, "html_mb": 21.1, "md_mb": 8.3, "fit_mb": 6.67, "tree_peak_rss_mb": 3774.1, "tree_cpu_s": 153.3}
+{"tool": "pam-crawl", "pages": 460, "seconds": 3.272, "pages_per_sec": 140.6, "html_mb": 21.3, "md_mb": 6.41, "fit_mb": 4.77, "peak_rss_mb": 89.5, "tree_peak_rss_mb": 93.8, "tree_cpu_s": 3.3}
+{"tool": "crawl4ai-http", "pages": 460, "seconds": 58.218, "pages_per_sec": 7.9, "html_mb": 21.2, "md_mb": 8.25, "fit_mb": 6.67, "tree_peak_rss_mb": 524.7, "tree_cpu_s": 60.8}
+{"tool": "crawl4ai-browser", "pages": 449, "seconds": 70.935, "pages_per_sec": 6.3, "html_mb": 21.1, "md_mb": 8.3, "fit_mb": 6.67, "tree_peak_rss_mb": 3774.1, "tree_cpu_s": 153.3}
+{"tool": "pam-crawl", "pages": 460, "seconds": 3.034, "pages_per_sec": 151.6, "html_mb": 21.3, "md_mb": 6.41, "fit_mb": 4.77, "peak_rss_mb": 93.9, "tree_peak_rss_mb": 93.1, "tree_cpu_s": 3.0}
+{"tool": "pam-crawl", "pages": 460, "seconds": 3.044, "pages_per_sec": 151.1, "html_mb": 21.3, "md_mb": 6.41, "fit_mb": 4.77, "peak_rss_mb": 90.7, "tree_peak_rss_mb": 95.1, "tree_cpu_s": 3.1}
+{"tool": "pam-crawl", "pages": 460, "seconds": 3.037, "pages_per_sec": 151.5, "html_mb": 21.3, "md_mb": 6.41, "fit_mb": 4.77, "peak_rss_mb": 91, "tree_peak_rss_mb": 95.4, "tree_cpu_s": 3.1}
+{"tool": "crawl4ai-http", "pages": 460, "seconds": 55.906, "pages_per_sec": 8.2, "html_mb": 21.2, "md_mb": 8.25, "fit_mb": 6.67, "tree_peak_rss_mb": 273.2, "tree_cpu_s": 58.2}
+{"tool": "crawl4ai-http", "pages": 460, "seconds": 56.889, "pages_per_sec": 8.1, "html_mb": 21.2, "md_mb": 8.25, "fit_mb": 6.67, "tree_peak_rss_mb": 740.0, "tree_cpu_s": 59.9}
+{"tool": "pam-crawl", "pages": 460, "seconds": 3.205, "pages_per_sec": 143.5, "html_mb": 21.3, "md_mb": 6.41, "fit_mb": 4.77, "peak_rss_mb": 88.7, "tree_peak_rss_mb": 93.0, "tree_cpu_s": 3.2}

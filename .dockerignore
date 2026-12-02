@@ -1,0 +1,16 @@
+.git
+.github
+.cache
+.phpunit.cache
+.phpstan-cache
+vendor
+tests
+bench
+stubs
+*.sqlite
+Dockerfile
+docker-compose.yml
+.dockerignore
+phpstan.neon
+phpunit.xml
+CHANGELOG.md

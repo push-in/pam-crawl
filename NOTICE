@@ -1,0 +1,15 @@
+PAM Crawl
+Copyright 2026 Push-in
+
+This product includes software developed by UncleCode (https://x.com/unclecode)
+as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+PAM Crawl is an independent PHP re-implementation inspired by Crawl4AI,
+Copyright 2024 UncleCode, licensed under the Apache License, Version 2.0
+(with its attribution requirement). Algorithms ported or adapted from Crawl4AI
+include the pruning and BM25 content filters, image and link scoring, table
+detection, URL seeding, domain mapping, adaptive crawling, chunking, the JSON
+CSS/XPath extraction schema and the LLM prompts (src/Llm/Prompts.php).
+
+PAM Crawl is not affiliated with, authorized by, maintained by, sponsored by,
+or endorsed by the Crawl4AI project or its authors.

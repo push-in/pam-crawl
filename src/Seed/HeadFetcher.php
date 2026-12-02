@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pam\Crawl\Seed;
+
+use Pam\Crawl\Options;
+
+/**
+ * Small concurrent HTTP engine for discovery work (crawl4ai seeder `_fetch_head`,
+ * `_resolve_head`, mapper probes): curl_multi, a write callback that aborts as soon
+ * as `</head>` arrives (or a byte cap), global concurrency, per-host connection cap
+ * and real hits-per-second pacing. Bodies are decoded by curl (gzip/br/zstd), so a
+ * compressed page costs only the bytes up to its `</head>`.
+ *
+ * Input is pulled lazily; at most `concurrency` transfers are in flight and each
+ * holds at most `maxBytes`, so memory stays flat for any number of URLs.
+ */
+final class HeadFetcher
+{
+    private ?\CurlMultiHandle $multi = null;
+    private bool $running = false;
+    private float $nextStart = 0.0;
+
+    /** @param list<string> $proxies */
+    public function __construct(
+        public readonly int $concurrency = 10,
+        /** null or <= 0: no pacing */
+        public readonly ?float $hitsPerSecond = null,
+        public readonly float $timeout = 5.0,
+        public readonly float $connectTimeout = 5.0,
+        public readonly int $perHost = 0,
+        public readonly string $userAgent = Options::DEFAULT_USER_AGENT,
+        public readonly bool $verifyTls = true,
+        public readonly array $proxies = [],
+    ) {
+    }
+
+    public static function fromOptions(Options $options, int $concurrency = 10, ?float $hitsPerSecond = null, ?float $timeout = null): self
+    {
+        return new self(
+            max(1, $concurrency),
+            $hitsPerSecond,
+            $timeout ?? min($options->timeout, 10.0),
+            min($options->connectTimeout, $timeout ?? $options->connectTimeout),
+            $options->perHost,
+            $options->userAgent,
+            $options->verifyTls,
+            $options->proxies,
+        );
+    }
+
+    /**
+     * Fetch heads (GET until `</head>`, 64 KB max).
+     * @param iterable<string> $urls
+     * @return \Generator<int, Probed> in completion order; `$probed->probe->url` is the input URL
+     */
+    public function heads(iterable $urls): \Generator
+    {
+        $probes = (static function () use ($urls): \Generator {
+            foreach ($urls as $url) {
+                yield Probe::head($url);
+            }
+        })();
+        yield from $this->run($probes);
+    }
+
+    /** Blocking single request (still honours pacing and timeouts). */
+    public function one(Probe|string $probe): Probed
+    {
+        foreach ($this->run([is_string($probe) ? Probe::head($probe) : $probe]) as $result) {
+            return $result;
+        }
+        throw new \LogicException('HeadFetcher produced no result.');
+    }
+
+    /**
+     * @param iterable<string|Probe> $items strings are head peeks
+     * @return \Generator<int, Probed> in completion order
+     */
+    public function run(iterable $items): \Generator
+    {
+        $nested = $this->running;
+        $multi = $nested ? self::createMulti() : ($this->multi ??= self::createMulti());
+        curl_multi_setopt($multi, CURLMOPT_MAX_TOTAL_CONNECTIONS, $this->concurrency);
+        curl_multi_setopt($multi, CURLMOPT_MAX_HOST_CONNECTIONS, $this->perHost > 0 ? $this->perHost : $this->concurrency);
+        $this->running = true;
+
+        $iterator = $items instanceof \Iterator ? $items : (is_array($items) ? new \ArrayIterator($items) : new \IteratorIterator($items));
+        $iterator->rewind();
+        /** @var array<int, array{Probe, \CurlHandle, ProbeBuffer, float}> $active */
+        $active = [];
+        $proxy = 0;
+        try {
+            while (true) {
+                // start transfers while there is room and pacing allows
+                while (count($active) < $this->concurrency && $iterator->valid()) {
+                    $wait = $this->pace();
+                    if ($wait > 0) {
+                        break;
+                    }
+                    $item = $iterator->current();
+                    $iterator->next();
+                    $probe = $item instanceof Probe ? $item : Probe::head(Data::str($item));
+                    $scheme = strtolower((string) parse_url($probe->url, PHP_URL_SCHEME));
+                    if ($scheme !== 'http' && $scheme !== 'https') {
+                        yield new Probed($probe, $probe->url, 0, error: 'unsupported URL', errno: CURLE_URL_MALFORMAT);
+                        continue;
+                    }
+                    $this->reserve();
+                    $buffer = new ProbeBuffer($probe);
+                    $handle = $this->handle($probe, $buffer, $proxy++);
+                    curl_multi_add_handle($multi, $handle);
+                    $active[spl_object_id($handle)] = [$probe, $handle, $buffer, microtime(true)];
+                }
+
+                if ($active === []) {
+                    if (!$iterator->valid()) {
+                        return;
+                    }
+                    usleep((int) max(1000, $this->pace() * 1e6));
+                    continue;
+                }
+
+                do {
+                    $status = curl_multi_exec($multi, $stillRunning);
+                } while ($status === CURLM_CALL_MULTI_PERFORM);
+
+                $finished = false;
+                while (($info = curl_multi_info_read($multi)) !== false) {
+                    $finished = true;
+                    $handle = $info['handle'];
+                    $id = spl_object_id($handle);
+                    if (!isset($active[$id])) {
+                        continue;
+                    }
+                    [$probe, , $buffer, $started] = $active[$id];
+                    unset($active[$id]);
+                    curl_multi_remove_handle($multi, $handle);
+                    yield $this->result($probe, $handle, $buffer, (int) $info['result'], $started);
+                }
+                if (!$finished) {
+                    $wait = $iterator->valid() && count($active) < $this->concurrency ? max(0.001, $this->pace()) : 0.25;
+                    curl_multi_select($multi, min(0.25, $wait));
+                }
+            }
+        } finally {
+            foreach ($active as [, $handle]) {
+                curl_multi_remove_handle($multi, $handle);
+            }
+            if (!$nested) {
+                $this->running = false;
+            }
+        }
+    }
+
+    private static function createMulti(): \CurlMultiHandle
+    {
+        $multi = curl_multi_init();
+        curl_multi_setopt($multi, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
+        return $multi;
+    }
+
+    /** Seconds to wait before the next start is allowed (0 = go). */
+    private function pace(): float
+    {
+        if ($this->hitsPerSecond === null || $this->hitsPerSecond <= 0) {
+            return 0.0;
+        }
+        return max(0.0, $this->nextStart - microtime(true));
+    }
+
+    private function reserve(): void
+    {
+        if ($this->hitsPerSecond !== null && $this->hitsPerSecond > 0) {
+            $this->nextStart = max($this->nextStart, microtime(true)) + 1.0 / $this->hitsPerSecond;
+        }
+    }
+
+    private function handle(Probe $probe, ProbeBuffer $buffer, int $cursor): \CurlHandle
+    {
+        $timeout = $probe->timeout ?? $this->timeout;
+        $headers = ['accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'accept-language: en-US,en;q=0.9'];
+        foreach ($probe->headers as $name => $value) {
+            $headers[] = strtolower($name) . ': ' . $value;
+        }
+        $handle = curl_init();
+        $options = [
+            CURLOPT_FOLLOWLOCATION => $probe->follow,
+            CURLOPT_MAXREDIRS => $probe->maxRedirects,
+            CURLOPT_CONNECTTIMEOUT_MS => (int) (min($this->connectTimeout, $timeout) * 1000),
+            CURLOPT_TIMEOUT_MS => (int) ($timeout * 1000),
+            CURLOPT_ENCODING => '',
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2TLS,
+            CURLOPT_PIPEWAIT => true,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_SSL_VERIFYPEER => $this->verifyTls,
+            CURLOPT_SSL_VERIFYHOST => $this->verifyTls ? 2 : 0,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_HEADERFUNCTION => $buffer->header(...),
+            CURLOPT_WRITEFUNCTION => $buffer->write(...),
+            CURLOPT_DNS_CACHE_TIMEOUT => 300,
+            CURLOPT_NOSIGNAL => true,
+        ];
+        if ($probe->url !== '') {
+            $options[CURLOPT_URL] = $probe->url; // unset, curl fails with CURLE_URL_MALFORMAT as for ''
+        }
+        if ($this->userAgent !== '') {
+            $options[CURLOPT_USERAGENT] = $this->userAgent; // libcurl sends no User-Agent for '' either
+        }
+        if ($probe->connectOnly) {
+            $options[CURLOPT_CONNECT_ONLY] = true;
+        } elseif ($probe->method === 'HEAD') {
+            $options[CURLOPT_NOBODY] = true;
+        } elseif ($probe->method !== 'GET' && $probe->method !== '') {
+            $options[CURLOPT_CUSTOMREQUEST] = $probe->method;
+        }
+        if ($this->proxies !== []) {
+            $options[CURLOPT_PROXY] = $this->proxies[$cursor % count($this->proxies)];
+        }
+        curl_setopt_array($handle, $options);
+        return $handle;
+    }
+
+    private function result(Probe $probe, \CurlHandle $handle, ProbeBuffer $buffer, int $code, float $started): Probed
+    {
+        $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        $final = (string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL);
+        $error = null;
+        if ($code !== CURLE_OK && !($code === CURLE_WRITE_ERROR && $buffer->stopped)) {
+            $error = curl_strerror($code) ?? 'transfer failed';
+        }
+        return new Probed(
+            $probe,
+            $final !== '' ? $final : $probe->url,
+            $status,
+            $buffer->headers,
+            $buffer->finalBody(),
+            $error,
+            $error === null ? 0 : $code,
+            microtime(true) - $started,
+            $buffer->stopped,
+            (string) curl_getinfo($handle, CURLINFO_PRIMARY_IP),
+        );
+    }
+}

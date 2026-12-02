@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAM Crawl Dashboard</title>
+<style>
+:root{--bg:#f7f7f5;--panel:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#2f6fde;--ok:#1f8a4c;--bad:#c23b31;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--panel:#1d1d1b;--text:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#7aa5f0;--ok:#5cc28a;--bad:#ef7b70;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141413;--panel:#1d1d1b;--text:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#7aa5f0;--ok:#5cc28a;--bad:#ef7b70;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;flex:1}header a{color:var(--accent);text-decoration:none}
+button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+main{padding:16px;max-width:1200px;margin:0 auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.tile,.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.tile span{display:block;font-size:12px;color:var(--muted)}.tile b{font-size:22px;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-top:12px}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right}
+svg{width:100%;height:120px;display:block}svg path{fill:none;stroke:var(--accent);stroke-width:2}svg .area{fill:var(--accent);opacity:.12;stroke:none}
+#state{font-size:12px;color:var(--muted)}#state.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<header><h1>PAM Crawl · Dashboard</h1><span id="state">connecting…</span><a href="playground">Playground</a><button id="theme" type="button" aria-label="Toggle theme">◐</button></header>
+<main>
+  <div class="tiles">
+    <div class="tile"><span>Requests / s</span><b id="rps">–</b></div>
+    <div class="tile"><span>Requests</span><b id="requests">–</b></div>
+    <div class="tile"><span>Pages fetched</span><b id="pages">–</b></div>
+    <div class="tile"><span>Page errors</span><b id="errors">–</b></div>
+    <div class="tile"><span>Cache hits</span><b id="cache">–</b></div>
+    <div class="tile"><span>Downloaded</span><b id="bytes">–</b></div>
+    <div class="tile"><span>Request avg / p95</span><b id="lat">–</b></div>
+    <div class="tile"><span>Page avg / p95</span><b id="plat">–</b></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Requests per second (last 2 minutes)</h2><svg id="chart" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Requests per second"><path class="area" id="area"/><path id="line"/></svg></div>
+    <div class="card"><h2>Status codes</h2><table id="statuses"></table></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Routes</h2><table id="routes"></table></div>
+    <div class="card"><h2>Worker</h2><table id="worker"></table>
+      <p><input id="token" type="password" placeholder="API token, if required" autocomplete="off" style="width:100%"></p></div>
+  </div>
+</main>
+<script>
+(() => {
+  const INTERVAL = 2000, POINTS = 60;
+  const $ = (id) => document.getElementById(id);
+  const store = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+  const fmt = new Intl.NumberFormat();
+  const bytes = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+  const sec = (s) => s == null ? '>30s' : s < 1 ? Math.round(s * 1000) + 'ms' : s.toFixed(2) + 's';
+  const rows = (el, obj) => { el.replaceChildren(...Object.entries(obj).map(([k, v]) => { const tr = document.createElement('tr'); for (const x of [k, v]) { const td = document.createElement('td'); td.textContent = typeof x === 'number' ? fmt.format(x) : x; tr.append(td); } return tr; })); };
+  const token = $('token'); token.value = store.get('pamcrawl.token') || '';
+  token.addEventListener('change', () => { store.set('pamcrawl.token', token.value); tick(); });
+  const theme = store.get('pamcrawl.theme'); if (theme) document.documentElement.dataset.theme = theme;
+  $('theme').onclick = () => {
+    const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark'; store.set('pamcrawl.theme', document.documentElement.dataset.theme);
+  };
+  const series = []; let last = null, timer = null, inflight = null, failures = 0;
+  const draw = () => {
+    const max = Math.max(1, ...series), w = 600 / (POINTS - 1);
+    const pts = series.map((v, i) => [(POINTS - series.length + i) * w, 116 - (v / max) * 110]);
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+    $('line').setAttribute('d', d);
+    $('area').setAttribute('d', pts.length ? d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' 120L' + pts[0][0].toFixed(1) + ' 120Z' : '');
+  };
+  async function tick() {
+    clearTimeout(timer); timer = null;
+    if (document.hidden) return;
+    inflight?.abort(); inflight = new AbortController();
+    const abort = setTimeout(() => inflight?.abort(), 8000);
+    try {
+      const headers = token.value ? {authorization: 'Bearer ' + token.value} : {};
+      const res = await fetch('metrics?format=json', {headers, signal: inflight.signal, cache: 'no-store'});
+      if (!res.ok) throw new Error(res.status === 401 ? 'token required' : 'HTTP ' + res.status);
+      const m = await res.json(), now = performance.now();
+      if (last) { series.push(Math.max(0, (m.requests - last.requests) / ((now - last.t) / 1000))); if (series.length > POINTS) series.shift(); }
+      last = {requests: m.requests, t: now};
+      $('rps').textContent = series.length ? series[series.length - 1].toFixed(2) : '–';
+      $('requests').textContent = fmt.format(m.requests); $('pages').textContent = fmt.format(m.pages);
+      $('errors').textContent = fmt.format(m.page_errors); $('cache').textContent = fmt.format(m.cache_hits); $('bytes').textContent = bytes(m.bytes);
+      $('lat').textContent = m.request_seconds.count ? sec(m.request_seconds.avg) + ' / ' + sec(m.request_seconds.p95) : '–';
+      $('plat').textContent = m.page_seconds.count ? sec(m.page_seconds.avg) + ' / ' + sec(m.page_seconds.p95) : '–';
+      rows($('statuses'), m.statuses); rows($('routes'), m.routes);
+      rows($('worker'), {version: m.version, pid: m.worker.pid, memory: bytes(m.worker.memory), peak: bytes(m.worker.peak_memory), load: m.worker.load.map((x) => x.toFixed(2)).join(' '), uptime: Math.round(m.worker.uptime_s) + ' s'});
+      draw(); failures = 0; $('state').textContent = 'live · ' + new Date().toLocaleTimeString(); $('state').className = '';
+    } catch (e) {
+      if (e.name === 'AbortError' && document.hidden) return;
+      failures++; $('state').textContent = 'offline (' + e.message + ')'; $('state').className = 'bad';
+    } finally { clearTimeout(abort); inflight = null; }
+    if (!document.hidden) timer = setTimeout(tick, Math.min(30000, INTERVAL * 2 ** Math.min(failures, 4)));
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { clearTimeout(timer); timer = null; inflight?.abort(); last = null; }
+    else tick();
+  });
+  tick();
+})();
+</script>
+</body>
+</html>

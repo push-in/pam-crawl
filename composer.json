@@ -1,0 +1,78 @@
+{
+    "name": "pushinbr/pam-crawl",
+    "description": "Fast, browserless web crawler and scraper for PHP on PAM: clean Markdown for LLMs, typed extraction, deep crawling.",
+    "type": "library",
+    "license": "Apache-2.0",
+    "keywords": [
+        "crawler",
+        "scraper",
+        "markdown",
+        "llm",
+        "rag",
+        "pam",
+        "php"
+    ],
+    "require": {
+        "php": "^8.5",
+        "ext-curl": "*",
+        "ext-dom": "*",
+        "ext-mbstring": "*"
+    },
+    "suggest": {
+        "ext-pdo_sqlite": "Persistent HTTP cache and incremental recrawl",
+        "ext-intl": "IDN host normalization"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Pam\\Crawl\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Pam\\Crawl\\Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/crawl"
+    ],
+    "extra": {
+        "pam": {
+            "commands": {
+                "crawl": {
+                    "script": "bin/crawl",
+                    "description": "Crawl pages to Markdown/JSON, seed URLs, or serve the crawl API and MCP"
+                }
+            }
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "test": "phpunit",
+        "verify": [
+            "@analyse",
+            "@test"
+        ]
+    },
+    "homepage": "https://github.com/push-in/pam-crawl",
+    "support": {
+        "issues": "https://github.com/push-in/pam-crawl/issues",
+        "source": "https://github.com/push-in/pam-crawl"
+    },
+    "archive": {
+        "exclude": [
+            "/bench",
+            "/tests",
+            "/.github",
+            "/.phpstan-cache",
+            "/.phpunit.cache",
+            "/.cache"
+        ]
+    }
+}

@@ -1,0 +1,12 @@
+<?php
+
+// Signatures of the PAM runtime used optionally by pam-crawl (detected with class_exists/function_exists).
+
+namespace Pam\Async;
+
+function delay(float $seconds): void {}
+
+final class NativeOperation
+{
+    public static function available(): bool {}
+}

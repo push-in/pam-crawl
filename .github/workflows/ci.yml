@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}${{ matrix.minimal && ' (minimal extensions)' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5']
+        minimal: [false, true]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: ${{ matrix.minimal && 'curl, dom, mbstring, :intl, :pdo_sqlite' || 'curl, dom, mbstring, intl, pdo_sqlite' }}
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer test
+      - if: ${{ !matrix.minimal }}
+        run: composer analyse

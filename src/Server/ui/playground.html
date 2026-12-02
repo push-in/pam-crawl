@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAM Crawl Playground</title>
+<style>
+:root{--bg:#f7f7f5;--panel:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e1dc;--accent:#2f6fde;--ok:#1f8a4c;--bad:#c23b31;--code:#f1f0ec;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--panel:#1d1d1b;--text:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#7aa5f0;--ok:#5cc28a;--bad:#ef7b70;--code:#262623;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141413;--panel:#1d1d1b;--text:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#7aa5f0;--ok:#5cc28a;--bad:#ef7b70;--code:#262623;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;flex:1}header a{color:var(--accent);text-decoration:none}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+select,input,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%}
+textarea{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;min-height:260px;resize:vertical}
+.row{display:flex;gap:8px;margin-top:12px}.row button{width:auto}
+button{cursor:pointer}button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+pre{background:var(--code);border-radius:6px;padding:10px;overflow:auto;max-height:70vh;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;margin:0}
+.status{font-size:12px;color:var(--muted);margin-bottom:8px}.status b.ok{color:var(--ok)}.status b.bad{color:var(--bad)}
+img.shot{max-width:100%;border:1px solid var(--line);border-radius:6px;margin-bottom:8px}
+.hint{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1>PAM Crawl · Playground</h1><a href="dashboard">Dashboard</a><button id="theme" type="button" style="width:auto" aria-label="Toggle theme">◐</button></header>
+<main>
+<section>
+  <label for="ep">Endpoint</label>
+  <select id="ep"></select>
+  <p class="hint" id="about"></p>
+  <label for="query">Query string</label>
+  <input id="query" placeholder="q=...">
+  <label for="body">JSON body</label>
+  <textarea id="body" spellcheck="false"></textarea>
+  <label for="token">API token (only when the server sets CRAWL_API_TOKEN; kept in this browser)</label>
+  <input id="token" type="password" autocomplete="off">
+  <div class="row"><button class="primary" id="send" type="button">Send</button><button id="curl" type="button">Copy as curl</button></div>
+</section>
+<section>
+  <div class="status" id="status">Pick an endpoint and press Send.</div>
+  <div id="media"></div>
+  <pre id="out"></pre>
+</section>
+</main>
+<script>
+(() => {
+  const E = {
+    'POST /md': ['Page as Markdown (f = fit | raw | bm25 | pruning | llm).', {url: 'https://example.com', f: 'fit', q: null}],
+    'POST /crawl': ['Full crawl results (crawl4ai shape).', {urls: ['https://example.com'], crawler_config: {}}],
+    'POST /crawl/stream': ['NDJSON stream, one result per line.', {urls: ['https://example.com']}],
+    'POST /html': ['Cleaned HTML.', {url: 'https://example.com'}],
+    'POST /extract': ['Declarative CSS schema extraction.', {url: 'https://example.com', schema: {name: 'page', baseSelector: 'body', fields: [{name: 'title', selector: 'h1', type: 'text'}]}}],
+    'POST /seed': ['Discover URLs (sitemaps / Common Crawl).', {domain: 'example.com', source: 'sitemap', max_urls: 20}],
+    'POST /screenshot': ['Full-page PNG (needs the browser plugin).', {url: 'https://example.com', screenshot_wait_for: 2}],
+    'POST /pdf': ['Printed PDF (needs the browser plugin).', {url: 'https://example.com'}],
+    'POST /execute_js': ['Run JS snippets, get the crawl result (needs the browser plugin).', {url: 'https://example.com', scripts: ['document.title']}],
+    'GET /ask': ['BM25 search over the library docs and code.', null, 'query=markdown filter&context_type=doc&max_results=5'],
+    'GET /llm/{url}': ['Ask an LLM about a page (needs LLM_PROVIDER).', null, 'q=What is this page about?', '/llm/example.com'],
+    'POST /crawl/job': ['Async crawl job; poll GET /crawl/job/{id}.', {urls: ['https://example.com']}],
+    'GET /health': ['Liveness.', null],
+    'GET /schema': ['Options, filters and limits.', null],
+    'GET /metrics': ['Stats as JSON (Prometheus text without ?format=json).', null, 'format=json'],
+  };
+  const $ = (id) => document.getElementById(id);
+  const store = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+  const ep = $('ep'), body = $('body'), query = $('query'), token = $('token'), out = $('out'), status = $('status'), media = $('media');
+  for (const k of Object.keys(E)) ep.add(new Option(k, k));
+  token.value = store.get('pamcrawl.token') || '';
+  token.addEventListener('change', () => store.set('pamcrawl.token', token.value));
+  const theme = store.get('pamcrawl.theme'); if (theme) document.documentElement.dataset.theme = theme;
+  $('theme').onclick = () => {
+    const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark'; store.set('pamcrawl.theme', document.documentElement.dataset.theme);
+  };
+  const pick = () => {
+    const [about, example, q, path] = E[ep.value];
+    $('about').textContent = about;
+    body.value = example ? JSON.stringify(example, null, 2) : '';
+    body.disabled = !example; query.value = q || '';
+    ep.dataset.path = path || ep.value.split(' ')[1];
+    store.set('pamcrawl.ep', ep.value);
+  };
+  ep.value = E[store.get('pamcrawl.ep')] ? store.get('pamcrawl.ep') : 'POST /md';
+  ep.onchange = pick; pick();
+  const request = () => {
+    const method = ep.value.split(' ')[0];
+    const url = ep.dataset.path + (query.value.trim() ? '?' + query.value.trim().split('&').map((p) => p.split('=').map(encodeURIComponent).join('=')).join('&') : '');
+    const headers = {'content-type': 'application/json'};
+    if (token.value) headers.authorization = 'Bearer ' + token.value;
+    return {method, url, headers, body: method === 'POST' ? body.value : undefined};
+  };
+  let busy = null;
+  $('send').onclick = async () => {
+    if (busy) busy.abort();
+    const r = request(); busy = new AbortController(); media.replaceChildren(); out.textContent = '';
+    if (r.body) { try { JSON.parse(r.body); } catch (e) { status.innerHTML = '<b class="bad">Invalid JSON</b> ' + e.message; return; } }
+    status.textContent = r.method + ' ' + r.url + ' …';
+    const t0 = performance.now();
+    try {
+      const res = await fetch(r.url, {method: r.method, headers: r.headers, body: r.body, signal: busy.signal});
+      const text = await res.text();
+      const ms = Math.round(performance.now() - t0);
+      status.innerHTML = '<b class="' + (res.ok ? 'ok' : 'bad') + '">' + res.status + '</b> · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB';
+      let data = null; try { data = JSON.parse(text); } catch {}
+      if (data && typeof data.screenshot === 'string') {
+        const img = new Image(); img.className = 'shot'; img.alt = 'Screenshot'; img.src = 'data:image/png;base64,' + data.screenshot; media.append(img);
+        data.screenshot = data.screenshot.slice(0, 80) + '… (' + data.screenshot.length + ' chars)';
+      }
+      if (data && typeof data.pdf === 'string') {
+        const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + data.pdf; a.download = 'page.pdf'; a.textContent = 'Download PDF'; media.append(a);
+        data.pdf = data.pdf.slice(0, 80) + '…';
+      }
+      out.textContent = data ? JSON.stringify(data, null, 2) : text;
+    } catch (e) {
+      if (e.name !== 'AbortError') status.innerHTML = '<b class="bad">Network error</b> ' + e.message;
+    } finally { busy = null; }
+  };
+  $('curl').onclick = () => {
+    const r = request();
+    const parts = ['curl -sS -X ' + r.method, "'" + location.origin + r.url + "'", "-H 'content-type: application/json'"];
+    if (token.value) parts.push("-H 'authorization: Bearer $CRAWL_API_TOKEN'");
+    if (r.body) parts.push("-d '" + r.body.replace(/'/g, "'\\''") + "'");
+    const cmd = parts.join(' ');
+    (navigator.clipboard ? navigator.clipboard.writeText(cmd) : Promise.reject()).then(() => { status.textContent = 'curl command copied.'; }, () => { out.textContent = cmd; });
+  };
+})();
+</script>
+</body>
+</html>
