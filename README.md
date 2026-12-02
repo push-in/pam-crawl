@@ -13,7 +13,7 @@ Markdown for RAG · typed extraction · deep crawls · LLM extraction · CLI · 
 [![PHPStan level 9](https://img.shields.io/badge/PHPStan-level%209-2a5ea7)](phpstan.neon)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-[Start here](#start-here) · [Examples](examples/README.md) · [Features](#features) · [Docs](#documentation) · [vs crawl4ai](docs/crawl4ai.md) · [Benchmarks](docs/benchmarks.md)
+[Documentation](https://pamphp.com/packages/crawl/) · [Start here](#start-here) · [Examples](examples/README.md) · [Features](#features) · [Docs](#documentation) · [vs crawl4ai](docs/crawl4ai.md) · [Benchmarks](docs/benchmarks.md)
 
 <br>
 
@@ -47,7 +47,7 @@ HTML5 parser and only reaches for a browser when a page truly needs JavaScript.
 ```bash
 curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
     --connect-timeout 15 --max-time 60 --max-filesize 1048576 -fsSL \
-    https://github.com/push-in/pam/releases/latest/download/install.sh | sh
+    https://pamphp.com/install | sh
 
 pam doctor
 ```

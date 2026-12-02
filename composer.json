@@ -64,8 +64,9 @@
     "scripts-descriptions": {
         "examples": "List the runnable examples (run one with: pam examples/NN-name.php)"
     },
-    "homepage": "https://github.com/push-in/pam-crawl",
+    "homepage": "https://pamphp.com/packages/crawl/",
     "support": {
+        "docs": "https://pamphp.com/packages/crawl/",
         "issues": "https://github.com/push-in/pam-crawl/issues",
         "source": "https://github.com/push-in/pam-crawl"
     },
