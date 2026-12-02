@@ -1,12 +1,73 @@
 <?php
 
-// Signatures of the PAM runtime used optionally by pam-crawl (detected with class_exists/function_exists).
+// Signatures of the PAM runtime used optionally by pam-crawl
+// (detected with class_exists/function_exists; only present when running on PAM).
 
-namespace Pam\Async;
+namespace Pam\Async {
+    function delay(float $seconds): void {}
 
-function delay(float $seconds): void {}
+    final class NativeOperation
+    {
+        public static function available(): bool {}
+    }
+}
 
-final class NativeOperation
-{
-    public static function available(): bool {}
+namespace Pam\Http {
+    final class Request
+    {
+        /**
+         * @param array<string, mixed> $query
+         * @param array<string, list<string>> $headers
+         * @param array<string, string> $routeParameters
+         */
+        public function __construct(
+            public readonly string $method,
+            public readonly string $path,
+            array $query,
+            array $headers,
+            string $body,
+            array $routeParameters = [],
+        ) {}
+
+        public function getQuery(string $key, mixed $default = null): mixed {}
+
+        /** @return array<string, mixed> */
+        public function query(): array {}
+
+        public function getHeader(string $name, ?string $default = null): ?string {}
+
+        /** @return array<string, list<string>> */
+        public function headers(): array {}
+
+        public function body(): string {}
+
+        public function json(): mixed {}
+    }
+
+    final class Response
+    {
+        public function status(int $statusCode): self {}
+
+        public function header(string $name, string $value): self {}
+
+        public function send(string|int|float|bool|null $body): self {}
+
+        public function json(mixed $data, int $statusCode = 200): self {}
+
+        /** @param iterable<mixed> $chunks */
+        public function stream(iterable $chunks, string $contentType = 'application/octet-stream'): self {}
+
+        /** @param iterable<mixed> $events */
+        public function sse(iterable $events): self {}
+    }
+
+    final class Server
+    {
+        public function __construct(callable $handler, bool $native = false) {}
+
+        public static function create(callable $handler): self {}
+
+        /** @param array<string, mixed> $options */
+        public function listen(int $port, string $host = '127.0.0.1', array $options = []): void {}
+    }
 }

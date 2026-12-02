@@ -23,7 +23,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: ${{ matrix.minimal && 'curl, dom, mbstring, :intl, :pdo_sqlite' || 'curl, dom, mbstring, intl, pdo_sqlite' }}
+          extensions: ${{ matrix.minimal && 'curl, dom, mbstring, pdo_sqlite, :intl' || 'curl, dom, mbstring, intl, pdo_sqlite, pcntl' }}
           coverage: none
       - run: composer install --no-interaction --no-progress
       - run: composer test
