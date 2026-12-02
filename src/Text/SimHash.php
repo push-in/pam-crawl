@@ -39,6 +39,11 @@ final class SimHash
     {
         $x = $a ^ $b;
         $count = 0;
+        if ($x < 0) {
+            // count the sign bit apart: $x - 1 on PHP_INT_MIN would overflow to float
+            $count = 1;
+            $x &= PHP_INT_MAX;
+        }
         while ($x !== 0) {
             $x &= $x - 1;
             ++$count;

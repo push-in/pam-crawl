@@ -38,6 +38,7 @@ final class Crawler implements \IteratorAggregate
     private int $workers = 1;
     private ?Renderer $renderer = null;
     /** Factory class looked up when rendering is requested without an explicit renderer. */
+    private static ?Renderer $sessionRenderer = null;
     private static string $defaultRenderer = 'Pam\\Crawl\\Browser\\BrowserRenderer';
 
     /**
@@ -557,10 +558,21 @@ final class Crawler implements \IteratorAggregate
         return $this->renderWith(['blockResources' => array_values($types)]);
     }
 
-    /** Keep one browser tab across calls (crawl4ai session_id): log in, click, then crawl. */
+    /**
+     * Keep one browser tab across calls (crawl4ai session_id): log in, click, then crawl.
+     * The renderer behind tabs is shared by the whole process (a PAM worker keeps it warm)
+     * and closed at shutdown, or explicitly with Crawler::closeTabs().
+     */
     public function tab(string $sessionId): self
     {
         return $this->renderWith(['sessionId' => $sessionId]);
+    }
+
+    /** Close the shared renderer that holds tab() sessions. */
+    public static function closeTabs(): void
+    {
+        self::$sessionRenderer?->close();
+        self::$sessionRenderer = null;
     }
 
     /** @param array<string, mixed> $changes */
@@ -664,7 +676,7 @@ final class Crawler implements \IteratorAggregate
                 // rendered pages may have queued new links: run another HTTP pass
             }
         } finally {
-            if ($renderer !== null && $this->renderer === null) {
+            if ($renderer !== null && $this->renderer === null && $renderer !== self::$sessionRenderer) {
                 $renderer->close(); // we created it, we close it
             }
         }
@@ -705,11 +717,24 @@ final class Crawler implements \IteratorAggregate
         if ($this->renderer !== null) {
             return $this->renderer;
         }
+        // tab() sessions must outlive a single crawl (crawl4ai keeps them for the crawler's
+        // lifetime): share one renderer per process, closed at shutdown
+        $session = $this->options->render->sessionId !== null;
+        if ($session && self::$sessionRenderer !== null) {
+            return self::$sessionRenderer;
+        }
         $default = self::$defaultRenderer;
         $factory = [$default, 'fromOptions'];
         if (class_exists($default) && is_callable($factory)) {
             $renderer = \call_user_func($factory, $this->browserOptions());
             if ($renderer instanceof Renderer) {
+                if ($session) {
+                    self::$sessionRenderer = $renderer;
+                    register_shutdown_function(static function (): void {
+                        self::$sessionRenderer?->close();
+                        self::$sessionRenderer = null;
+                    });
+                }
                 return $renderer;
             }
         }

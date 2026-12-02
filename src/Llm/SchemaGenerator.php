@@ -249,7 +249,7 @@ final class SchemaGenerator
             $sample = null;
             foreach ($items as $item) {
                 $v = $item[$name] ?? null;
-                if ($v !== null && $v !== '') {
+                if ($v !== null && $v !== '' && $v !== []) { // an always-empty list field is not populated
                     ++$populated;
                     $sample ??= mb_substr(is_scalar($v) ? (string) $v : Json::encode($v, false), 0, 120);
                 }

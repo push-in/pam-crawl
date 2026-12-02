@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "crawl": {
+      "command": "pam",
+      "args": ["vendor/bin/crawl", "mcp"],
+      "env": {
+        "LLM_PROVIDER": "ollama/qwen2.5:7b"
+      }
+    }
+  }
+}

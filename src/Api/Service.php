@@ -19,7 +19,7 @@ use Pam\Crawl\Render\Renderer;
  */
 final class Service
 {
-    public const string VERSION = '0.1.2';
+    public const string VERSION = '0.1.3';
 
     /** @var list<string> */
     public private(set) array $ignored = [];

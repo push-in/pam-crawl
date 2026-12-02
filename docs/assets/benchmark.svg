@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="330" viewBox="0 0 860 330" role="img" aria-labelledby="t d">
+  <title id="t">pam-crawl vs crawl4ai</title>
+  <desc id="d">460 real pages, Markdown + fit Markdown + links + media per page. Pages per second: pam-crawl 8 workers 448, pam-crawl 1 process 150, crawl4ai HTTP 7.9, crawl4ai browser 6.3. Peak RAM: pam-crawl 94 MB, crawl4ai HTTP 525 MB, crawl4ai browser 3774 MB.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .title { font: 600 15px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .label { font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .muted { font: 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+    .value { font: 600 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .track { fill: #eef1f4; }
+    .pam { fill: #6f42c1; }
+    .pam2 { fill: #8a63d2; }
+    .other { fill: #9aa4b1; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .title, .label, .value { fill: #e6edf3; }
+      .muted { fill: #9198a1; }
+      .track { fill: #21262d; }
+      .pam { fill: #a371f7; }
+      .pam2 { fill: #8957e5; }
+      .other { fill: #6e7681; }
+    }
+  </style>
+  <rect class="bg" width="860" height="330" rx="12"/>
+
+  <text class="title" x="28" y="38">Throughput — pages per second (higher is better)</text>
+  <text class="label" x="28" y="72">pam-crawl · 8 workers</text>
+  <rect class="track" x="230" y="58" width="520" height="20" rx="4"/>
+  <rect class="pam" x="230" y="58" width="520" height="20" rx="4"/>
+  <text class="value" x="760" y="73">448</text>
+
+  <text class="label" x="28" y="102">pam-crawl · 1 process</text>
+  <rect class="track" x="230" y="88" width="520" height="20" rx="4"/>
+  <rect class="pam2" x="230" y="88" width="174" height="20" rx="4"/>
+  <text class="value" x="414" y="103">150</text>
+
+  <text class="label" x="28" y="132">crawl4ai · HTTP mode</text>
+  <rect class="track" x="230" y="118" width="520" height="20" rx="4"/>
+  <rect class="other" x="230" y="118" width="9" height="20" rx="3"/>
+  <text class="value" x="248" y="133">7.9</text>
+
+  <text class="label" x="28" y="162">crawl4ai · browser</text>
+  <rect class="track" x="230" y="148" width="520" height="20" rx="4"/>
+  <rect class="other" x="230" y="148" width="7" height="20" rx="3"/>
+  <text class="value" x="246" y="163">6.3</text>
+
+  <text class="title" x="28" y="208">Peak memory — whole process tree (lower is better)</text>
+  <text class="label" x="28" y="242">pam-crawl · 1 process</text>
+  <rect class="track" x="230" y="228" width="520" height="20" rx="4"/>
+  <rect class="pam" x="230" y="228" width="13" height="20" rx="3"/>
+  <text class="value" x="252" y="243">94 MB</text>
+
+  <text class="label" x="28" y="272">crawl4ai · HTTP mode</text>
+  <rect class="track" x="230" y="258" width="520" height="20" rx="4"/>
+  <rect class="other" x="230" y="258" width="72" height="20" rx="3"/>
+  <text class="value" x="311" y="273">525 MB</text>
+
+  <text class="label" x="28" y="302">crawl4ai · browser</text>
+  <rect class="track" x="230" y="288" width="520" height="20" rx="4"/>
+  <rect class="other" x="230" y="288" width="520" height="20" rx="4"/>
+  <text class="value" x="760" y="303">3.8 GB</text>
+</svg>

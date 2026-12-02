@@ -50,8 +50,24 @@ final readonly class ProductFixture
     }
 }
 
+final readonly class RepeatedSelectorFixture
+{
+    public function __construct(
+        #[Css('.missing'), Css('a', attr: 'title'), Css('a')] public string $title,
+        #[XPath('//nope'), XPath('//a/@href')] public string $href,
+    ) {
+    }
+}
+
 final class ExtractTest extends TestCase
 {
+    public function testRepeatedSourcesOfTheSameKindFormAFallbackChain(): void
+    {
+        $item = Crawl::html('<a href="/x" title="Full title">Short</a>', 'https://shop.test/')->get()->extract(RepeatedSelectorFixture::class);
+        self::assertNotNull($item);
+        self::assertSame(['Full title', 'https://shop.test/x'], [$item->title, $item->href]);
+    }
+
     public function testExtractAllWithClassLevelItemSelector(): void
     {
         $html = '<div class="card"><h2>Alpha</h2><span class="price">R$ 1.299,90</span><a href="/a">x</a><i class="tag">new</i><i class="tag">hot</i><span class="sku">SKU-42</span></div>'

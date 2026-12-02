@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-02
+
+### Added
+- `examples/`: 28 runnable scripts (Markdown, deep crawls, typed DTOs, schemas, cache, seeding,
+  adaptive crawling, workers, PDF, feeds, monitoring, export, LLM extraction/Q&A/learn-once,
+  clustering), plus HTTP API and MCP client examples. `pam composer examples` lists them.
+- `docs/`: command line, HTTP API and Docker, MCP, LLM, extraction, JavaScript pages,
+  crawl4ai mapping, architecture, benchmarks (with chart).
+- `Crawler::closeTabs()`.
+
+### Changed
+- New README.
+- `tab()` sessions now survive across crawls: one shared renderer per process, closed at shutdown.
+- Source attributes (`Css`, `XPath`, `JsonLd`, `Meta`, `Embedded`, `PageValue`) can repeat to form fallback chains.
+
+### Fixed
+- `SimHash::distance()` looped forever when hashes differed in bit 63 (hung `dedupeContent()`).
+- `SchemaGenerator::validate()` counted empty list fields as populated.
+
 ## [0.1.2] - 2026-12-02
 
 ### Fixed

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "crawl-http": {
+      "type": "http",
+      "url": "http://127.0.0.1:11235/mcp"
+    },
+    "crawl-sse": {
+      "type": "sse",
+      "url": "http://127.0.0.1:11235/mcp/sse"
+    }
+  }
+}

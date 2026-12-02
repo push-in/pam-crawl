@@ -137,7 +137,7 @@ final class ServerExtrasTest extends TestCase
 
         $docOnly = self::data($app->handle(new HttpRequest('GET', '/ask', ['context_type' => 'doc'])));
         self::assertSame(['doc_context'], array_keys($docOnly));
-        self::assertStringContainsString('# PAM Crawl', $docOnly['doc_context']);
+        self::assertStringContainsString('PAM Crawl', $docOnly['doc_context']);
         self::assertSame(400, $app->handle(new HttpRequest('GET', '/ask', ['context_type' => 'nope', 'query' => 'x']))->status);
     }
 
