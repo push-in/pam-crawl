@@ -168,7 +168,7 @@ final class CliTest extends TestCase
 
     public function testYamlSubset(): void
     {
-        $data = Yaml::parse("type: json-css\nparams:\n  schema:\n    baseSelector: \"div.item\" # c\n    fields:\n      - name: title\n        selector: h2\n      - name: n\n        type: number\n    tags: [a, b]\n");
+        $data = Yaml::subset("type: json-css\nparams:\n  schema:\n    baseSelector: \"div.item\" # c\n    fields:\n      - name: title\n        selector: h2\n      - name: n\n        type: number\n    tags: [a, b]\n");
         self::assertSame('div.item', $data['params']['schema']['baseSelector']);
         self::assertSame([['name' => 'title', 'selector' => 'h2'], ['name' => 'n', 'type' => 'number']], $data['params']['schema']['fields']);
         self::assertSame(['a', 'b'], $data['params']['schema']['tags']);

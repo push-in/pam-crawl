@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.1.1] - 2026-12-02
 
 ### Fixed
+- YAML test no longer depends on whether ext-yaml is installed.
 - PHPStan outside the PAM runtime: stubs for `Pam\Http\{Server, Request, Response}`.
 - Server end-to-end test runs the API on PAM when available.
 

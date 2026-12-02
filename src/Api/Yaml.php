@@ -38,6 +38,15 @@ final class Yaml
                 return $data;
             }
         }
+        return self::subset($text);
+    }
+
+    /**
+     * The built-in parser (used when ext-yaml is missing).
+     * @return array<mixed>
+     */
+    public static function subset(string $text): array
+    {
         $lines = [];
         foreach (preg_split('/\R/', $text) ?: [] as $no => $line) {
             $line = rtrim(self::stripComment($line));
