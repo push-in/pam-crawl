@@ -262,6 +262,28 @@ final class ServerTest extends TestCase
         (new UrlGuard(allowHosts: ['example.com']))->check('https://evil.com/');
     }
 
+    public function testGuardReachesEveryRequestOfARenderedPage(): void
+    {
+        $crawler = (new UrlGuard())->protect(Crawl::url('https://example.com/'));
+        $guard = $crawler->options()->urlGuard;
+        self::assertInstanceOf(\Closure::class, $guard);
+        self::assertArrayHasKey(CURLOPT_PREREQFUNCTION, $crawler->options()->curlOptions);
+        self::assertSame('https://example.com/a.png', $guard('https://example.com/a.png'));
+        foreach (['http://127.0.0.1:8080/', 'http://169.254.169.254/latest/meta-data/', 'http://intranet.local/', 'raw:<p>x</p>', 'file:///etc/passwd'] as $refused) {
+            try {
+                $guard($refused);
+                self::fail('the guard let ' . $refused . ' through');
+            } catch (\InvalidArgumentException) {
+                // refused
+            }
+        }
+        // host lists apply to the page's requests even when private addresses are allowed
+        $listed = (new UrlGuard(allowPrivate: true, blockHosts: ['tracker.test']))->protect(Crawl::url('https://example.com/'));
+        self::assertSame([], $listed->options()->curlOptions);
+        self::assertInstanceOf(\Closure::class, $listed->options()->urlGuard);
+        self::assertNull((new UrlGuard(allowPrivate: true))->protect(Crawl::url('https://example.com/'))->options()->urlGuard);
+    }
+
     public function testConfigUnwrapsCrawl4aiSerialization(): void
     {
         $merged = Config::merge(['type' => 'BrowserConfig', 'params' => ['headers' => ['type' => 'dict', 'value' => ['X-A' => '1']]]], ['css_selector' => 'main']);

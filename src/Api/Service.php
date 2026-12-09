@@ -29,6 +29,9 @@ final class Service
     /** renderer for /screenshot, /pdf and /execute_js (null = pushinbr/pam-crawl-browser when installed) */
     public ?Renderer $renderer = null;
 
+    /** present in pushinbr/pam-crawl-browser 0.1.4+, which applies the URL guard to every request of a page */
+    private const string GUARDED_RENDERER = 'Pam\\Crawl\\Browser\\GuardedNetwork';
+
     public const string BROWSER_HINT = 'Browser rendering is not installed: run `pam composer require pushinbr/pam-crawl-browser` (Chrome/Chromium or Lightpanda) or use the Docker `browser` profile.';
 
     /** @param list<string> $dtoNamespaces allowed namespace prefixes for `dto` extraction (empty = any class with extraction attributes) */
@@ -296,6 +299,10 @@ final class Service
             throw new Unavailable(self::BROWSER_HINT);
         }
         $url = $this->guard->check($url);
+        if ($this->renderer === null && $this->guard->restricts() && !class_exists(self::GUARDED_RENDERER)) {
+            // an older browser plugin would check the first URL only and let the page reach the network
+            throw new Unavailable('Browser endpoints need pushinbr/pam-crawl-browser 0.1.4 or newer, which keeps pages behind the URL guard: pam composer require pushinbr/pam-crawl-browser:^0.1.4');
+        }
         $page = $configure($this->crawler([$url]))->browser($this->renderer)->get();
         if ($this->observer !== null) {
             ($this->observer)($page);

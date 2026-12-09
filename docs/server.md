@@ -40,7 +40,13 @@ without it.
 Safety defaults: optional bearer token (`CRAWL_API_TOKEN`; `/health`, `/playground`
 and `/dashboard` stay public and carry no data); private, loopback, link-local and metadata addresses are refused, and
 the connected peer IP is re-checked on every transfer, redirects and deep-crawl
-links included (`CRAWL_ALLOW_PRIVATE=1` to disable); 1 MiB request bodies, 100
+links included (`CRAWL_ALLOW_PRIVATE=1` to disable). The browser endpoints apply
+the same guard to every request the page makes (redirects, images, `fetch()`):
+pushinbr/pam-crawl-browser 0.1.4 or newer fetches them through it and keeps Chrome
+from resolving or connecting anything itself, WebSockets included, and they refuse
+to run with an older plugin. The guard needs libcurl 7.80 or newer
+(`CURLOPT_PREREQFUNCTION`): without it, requests fail instead of skipping the
+address check; 1 MiB request bodies, 100
 URLs, 100 pages, depth 5 and a 120 s deadline per request; jobs run in detached
 processes with a bounded, TTL-pruned store shared by all workers. Every limit
 has a `CRAWL_*` variable (see `src/Server/Bootstrap.php`).

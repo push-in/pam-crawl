@@ -58,6 +58,13 @@ final readonly class Options
         public ?string $cookieJar = null,
         /** Extra curl options merged last (e.g. CURLOPT_PREREQFUNCTION for SSRF guards). */
         public array $curlOptions = [],
+        /**
+         * URL check (throws \InvalidArgumentException for a refused URL) that a renderer applies
+         * to every request of a page, with $curlOptions (Api\UrlGuard::protect() sets both).
+         *
+         * @var (\Closure(string): mixed)|null
+         */
+        public ?\Closure $urlGuard = null,
         // cache
         public ?string $cachePath = null,
         public CacheMode $cacheMode = CacheMode::Enabled,

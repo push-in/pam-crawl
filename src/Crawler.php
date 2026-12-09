@@ -182,6 +182,19 @@ final class Crawler implements \IteratorAggregate
         return $this->set(['curlOptions' => array_replace($this->options->curlOptions, $options)]);
     }
 
+    /**
+     * URL check for every request a rendered page makes (redirects, subresources, fetch()):
+     * the renderer fetches them through it with the crawl's curl options, and the browser
+     * reaches nothing by itself (pushinbr/pam-crawl-browser 0.1.4+). Api\UrlGuard::protect()
+     * sets it.
+     *
+     * @param (\Closure(string): mixed)|null $guard throws \InvalidArgumentException for a refused URL
+     */
+    public function urlGuard(?\Closure $guard): self
+    {
+        return $this->set(['urlGuard' => $guard]);
+    }
+
     // ---- cache -----------------------------------------------------------
 
     /**
@@ -685,7 +698,8 @@ final class Crawler implements \IteratorAggregate
     /**
      * Render options plus the crawl's transport settings, so a renderer browses with
      * the same identity: extra['userAgent'|'userAgents'|'headers'|'cookies'|'proxy'|
-     * 'downloadsPath'|'verifyTls'|'timeout'|'tabs']. Keys the caller already set win.
+     * 'downloadsPath'|'verifyTls'|'timeout'|'tabs'], plus 'urlGuard' and 'guardCurlOptions'
+     * when a URL guard is set. Keys the caller already set win.
      */
     private function browserOptions(): RenderOptions
     {
@@ -700,7 +714,7 @@ final class Crawler implements \IteratorAggregate
             'verifyTls' => $o->verifyTls,
             'timeout' => $o->timeout,
             'tabs' => max(1, min(8, $o->concurrency)),
-        ]]);
+        ] + ($o->urlGuard !== null ? ['urlGuard' => $o->urlGuard, 'guardCurlOptions' => $o->curlOptions] : [])]);
     }
 
     /** A page that plain HTTP could not really read. */

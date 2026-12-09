@@ -75,6 +75,17 @@ final class ServerExtrasTest extends TestCase
         return new App($this->service, $jobs, $metrics, $token);
     }
 
+    private function expectRefused(\Closure $guard, string $url): void
+    {
+        try {
+            $guard($url);
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+            return;
+        }
+        self::fail('the guard let ' . $url . ' through');
+    }
+
     /** @return array<mixed> */
     private static function data(HttpReply $reply): array
     {
@@ -173,6 +184,12 @@ final class ServerExtrasTest extends TestCase
         self::assertSame(base64_encode("\x89PNG\r\n"), $shot['screenshot']);
         self::assertTrue($this->rendered[0]->screenshot);
         self::assertSame(1.5, $this->rendered[0]->delayBeforeReturn);
+        // the renderer gets the guard for every request of the page, not only the first URL
+        $guard = $this->rendered[0]->extra['urlGuard'] ?? null;
+        self::assertInstanceOf(\Closure::class, $guard);
+        self::assertArrayHasKey(CURLOPT_PREREQFUNCTION, (array) ($this->rendered[0]->extra['guardCurlOptions'] ?? []));
+        $this->expectRefused($guard, 'http://127.0.0.1.nip.io.localhost/');
+        $this->expectRefused($guard, 'http://10.0.0.5/admin');
 
         $pdf = self::data($app->handle(HttpRequest::json('POST', '/pdf', ['url' => self::RAW])));
         self::assertSame(base64_encode('%PDF-1.7 x'), $pdf['pdf']);
