@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.5] - 2026-12-09
 
 ### Security
 - `/screenshot`, `/pdf` and `/execute_js` (and the MCP tools of the same names) checked only the
