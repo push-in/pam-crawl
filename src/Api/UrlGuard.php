@@ -137,11 +137,24 @@ final readonly class UrlGuard
             && !self::inCidr($ip, '100.64.0.0', 10);
     }
 
-    /** @return array<int, mixed> curl options enforcing the guard on the connected peer address */
+    /** Whether the guard refuses anything (private addresses, or hosts outside its lists). */
+    public function restricts(): bool
+    {
+        return !$this->allowPrivate || $this->allowHosts !== [] || $this->blockHosts !== [];
+    }
+
+    /**
+     * @return array<int, mixed> curl options enforcing the guard on the connected peer address
+     * @throws \RuntimeException when curl cannot check the connected address (libcurl < 7.80)
+     */
     public function curlOptions(): array
     {
-        if ($this->allowPrivate || !defined('CURLOPT_PREREQFUNCTION')) {
+        if ($this->allowPrivate) {
             return [];
+        }
+        if (!defined('CURLOPT_PREREQFUNCTION')) {
+            // without it a public name that resolves to an internal address would pass
+            throw new \RuntimeException('The URL guard needs libcurl 7.80 or newer (CURLOPT_PREREQFUNCTION) to check the connected address; set CRAWL_ALLOW_PRIVATE=1 to run without the guard.');
         }
         return [
             CURLOPT_PREREQFUNCTION => static fn (\CurlHandle $h, string $primaryIp, string $localIp, int $primaryPort, int $localPort): int
@@ -149,10 +162,18 @@ final readonly class UrlGuard
         ];
     }
 
+    /**
+     * The crawler with the guard on every transfer, and on every request of a rendered page
+     * (pushinbr/pam-crawl-browser fetches them through check(), with these curl options).
+     */
     public function protect(Crawler $crawler): Crawler
     {
+        if (!$this->restricts()) {
+            return $crawler;
+        }
         $options = $this->curlOptions();
-        return $options === [] ? $crawler : $crawler->curlOptions($options);
+        $crawler = $options === [] ? $crawler : $crawler->curlOptions($options);
+        return $crawler->urlGuard(fn (string $url): string => $this->check($url, false));
     }
 
     private static function inCidr(string $ip, string $net, int $bits): bool

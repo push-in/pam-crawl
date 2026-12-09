@@ -22,6 +22,9 @@
         "ext-pdo_sqlite": "Persistent HTTP cache and incremental recrawl",
         "ext-intl": "IDN host normalization"
     },
+    "conflict": {
+        "pushinbr/pam-crawl-browser": "<0.1.4"
+    },
     "require-dev": {
         "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^11.5"

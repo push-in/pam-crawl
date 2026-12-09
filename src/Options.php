@@ -87,6 +87,14 @@ final readonly class Options
         // rendering (only with a Renderer, e.g. pushinbr/pam-crawl-browser)
         public RenderMode $renderMode = RenderMode::Never,
         public RenderOptions $render = new RenderOptions(),
+        // security (last, so positional callers of earlier releases keep working)
+        /**
+         * URL check (throws \InvalidArgumentException for a refused URL) that a renderer applies
+         * to every request of a page, with $curlOptions (Api\UrlGuard::protect() sets both).
+         *
+         * @var (\Closure(string): mixed)|null
+         */
+        public ?\Closure $urlGuard = null,
     ) {
     }
 

@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-09
+
+### Security
+- `/screenshot`, `/pdf` and `/execute_js` (and the MCP tools of the same names) checked only the
+  URL they were given: a public name resolving to an internal address, a redirect, a
+  subresource, a `fetch()` or a WebSocket of the page reached internal services and the cloud
+  metadata address. `UrlGuard::protect()` now also sets `Crawler::urlGuard()`, which the
+  renderer receives in `RenderOptions::$extra['urlGuard']` and `['guardCurlOptions']`;
+  pushinbr/pam-crawl-browser 0.1.4 applies it to every request of the page and keeps Chrome
+  off the network. The browser endpoints refuse to run with an older plugin, and composer
+  conflicts with `pushinbr/pam-crawl-browser <0.1.4`.
+- `UrlGuard::curlOptions()` throws instead of returning no options when curl cannot check the
+  connected address (libcurl < 7.80, no `CURLOPT_PREREQFUNCTION`), so the guard no longer
+  degrades to the URL text check without notice.
+
 ## [0.1.4] - 2026-12-02
 
 ### Changed
