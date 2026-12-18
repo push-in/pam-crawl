@@ -271,6 +271,75 @@ final class GuardPinningTest extends TestCase
         self::assertSame(200, $fetcher->one(Probe::check($public . '/redirect?status=303'))->status);
     }
 
+    public function testHeadFetcherLeavesCurlOptionCredentialsInTheFirstOrigin(): void
+    {
+        // with the guard, HeadFetcher follows hops itself and sets curlOptions again on each: the
+        // CrossOrigin rule Fetcher applies (push-in/pam-team#888) holds there too (#880). Both
+        // engines keep it for the rest of a chain that came back to the first origin
+        $server = $this->serve();
+        $guard = self::standIn($server);
+        $public = 'http://public.test:' . $server;
+        $other = 'http://other.test:' . $server;
+        $cross = $public . '/redirect?to=' . rawurlencode($other . '/page');
+        $same = $public . '/redirect?to=' . rawurlencode('/page');
+        $back = $public . '/redirect?to=' . rawurlencode($other . '/redirect?to=' . rawurlencode($public . '/page'));
+        $credentials = [
+            'USERPWD' => [CURLOPT_USERPWD => 'user:s3cret'],
+            'USERNAME/PASSWORD' => [CURLOPT_USERNAME => 'user', CURLOPT_PASSWORD => 's3cret'],
+            'XOAUTH2_BEARER' => [CURLOPT_HTTPAUTH => CURLAUTH_BEARER, CURLOPT_XOAUTH2_BEARER => 'tok123'],
+            'HTTPHEADER' => [CURLOPT_HTTPHEADER => ['X-Kept: 1', 'Authorization: Bearer tok123', 'Cookie: sid=1']],
+            'COOKIE' => [CURLOPT_COOKIE => 'sid=1'],
+        ];
+        foreach ($credentials as $name => $curlOptions) {
+            $field = $name === 'COOKIE' ? 'cookie' : 'authorization';
+            $heads = new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard, curlOptions: $curlOptions);
+            $body = static fn (string $url): string => $heads->one(Probe::get($url))->body;
+            self::assertStringContainsString('&quot;' . $field . '&quot;:true', $body($public . '/page'), $name . ': sent to the first origin');
+            self::assertStringContainsString('&quot;' . $field . '&quot;:true', $body($same), $name . ': kept on a same-origin hop');
+            $moved = $body($cross);
+            self::assertStringContainsString('&quot;host&quot;:&quot;other.test:' . $server . '&quot;', $moved, $name);
+            self::assertStringContainsString('&quot;authorization&quot;:false', $moved, $name . ': reached the other host');
+            self::assertStringContainsString('&quot;cookie&quot;:false', $moved, $name . ': reached the other host');
+            $returned = $body($back);
+            self::assertStringContainsString('&quot;host&quot;:&quot;public.test:' . $server . '&quot;', $returned, $name);
+            self::assertStringContainsString('&quot;' . $field . '&quot;:false', $returned, $name . ': came back after the chain left the first origin');
+            $fetched = self::fetch(new Options(retries: 0, urlGuard: $guard, curlOptions: $curlOptions), [$back])[0]->body;
+            self::assertStringContainsString('&quot;' . $field . '&quot;:false', $fetched, 'Fetcher with ' . $name . ': came back after the chain left the first origin');
+        }
+
+        // CURLOPT_UNRESTRICTED_AUTH keeps them, as for curl
+        $heads = new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard, curlOptions: [CURLOPT_USERPWD => 'user:s3cret', CURLOPT_UNRESTRICTED_AUTH => true]);
+        self::assertStringContainsString('&quot;authorization&quot;:true', $heads->one(Probe::get($cross))->body);
+    }
+
+    public function testRedirectHopsShareTheTimeout(): void
+    {
+        // each hop a guarded engine follows itself got a full timeout: a chain could take
+        // (maxRedirects + 1) times as long as one transfer following it (push-in/pam-team#880)
+        $server = $this->serve();
+        $guard = self::standIn($server);
+        $chain = '/page';
+        for ($i = 0; $i < 3; ++$i) {
+            $chain = '/redirect?sleep=500&to=' . rawurlencode($chain);
+        }
+        $url = 'http://public.test:' . $server . $chain; // 1.5 s of hops, 0.5 s each
+
+        $started = microtime(true);
+        $probed = (new HeadFetcher(timeout: 1.0, connectTimeout: 1.0, urlGuard: $guard))->one(Probe::get($url));
+        self::assertSame(CURLE_OPERATION_TIMEDOUT, $probed->errno, (string) $probed->error);
+        self::assertLessThan(1.4, microtime(true) - $started, 'HeadFetcher hops each got a full timeout');
+        usleep(600_000); // let php -S finish the hop curl gave up on
+
+        $started = microtime(true);
+        $response = self::fetch(new Options(retries: 0, timeout: 1.0, connectTimeout: 1.0, urlGuard: $guard), [$url])[0];
+        self::assertSame('Timeout was reached', $response->error);
+        self::assertLessThan(1.4, microtime(true) - $started, 'Fetcher hops each got a full timeout');
+        usleep(600_000);
+
+        // with time to spare the chain still completes
+        self::assertSame(200, (new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard))->one(Probe::get($url))->status);
+    }
+
     public function testHeadFiltersInAGuardedCrawlPeekThroughTheGuard(): void
     {
         // SeoFilter / ContentRelevanceFilter peek at the <head> of every discovered link: in a

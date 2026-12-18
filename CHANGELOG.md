@@ -31,7 +31,13 @@ All notable changes to this project are documented here. The format follows
     redirects itself, as `Fetcher` does since 0.1.6. Each hop is checked and
     pinned before it connects, `Authorization` and `Cookie` stop at an origin
     change, and `FOLLOWLOCATION` stays off even when `curlOptions` sets it. The
-    redirect rules both engines share now live in `Fetch\Redirect`.
+    redirect rules both engines share now live in `Fetch\Redirect`, and the
+    `curlOptions` credentials stay in the first origin as for `Fetcher`
+    (`CrossOrigin`, push-in/pam-team#888).
+- The hops of a guarded redirect chain each got the full timeout, so one
+  transfer could take `(maxRedirects + 1) × timeout`. In `Fetcher` and
+  `HeadFetcher` they now share it, as one curl transfer following the chain
+  would.
 
 ## [0.1.6] - 2026-12-18
 

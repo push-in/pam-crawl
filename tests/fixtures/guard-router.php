@@ -5,6 +5,7 @@ declare(strict_types=1);
 // Router for GuardPinningTest under `php -S`: pages that echo what reached them, and redirects.
 $path = (string) parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if ($path === '/redirect') {
+    usleep(1000 * (int) ($_GET['sleep'] ?? 0));
     http_response_code((int) ($_GET['status'] ?? 302));
     header('Location: ' . (string) ($_GET['to'] ?? '/page'));
     header('Content-Type: text/html');

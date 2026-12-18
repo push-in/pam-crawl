@@ -326,7 +326,9 @@ final class Fetcher
             CURLOPT_FOLLOWLOCATION => !$this->guarded,
             CURLOPT_MAXREDIRS => $o->maxRedirects,
             CURLOPT_CONNECTTIMEOUT_MS => (int) ($o->connectTimeout * 1000),
-            CURLOPT_TIMEOUT_MS => (int) ($o->timeout * 1000),
+            // the hops of a guarded chain share the timeout, as one transfer following them would
+            // (a leftover never rounds down to 0, which curl reads as no limit)
+            CURLOPT_TIMEOUT_MS => $o->timeout > 0 && isset($request->meta['elapsed']) ? max(1, (int) (($o->timeout - self::hopElapsed($request)) * 1000)) : (int) ($o->timeout * 1000),
             CURLOPT_ENCODING => '',
             CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2TLS,
             CURLOPT_PIPEWAIT => true,
