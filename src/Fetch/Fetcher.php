@@ -7,6 +7,7 @@ namespace Pam\Crawl\Fetch;
 use Pam\Crawl\Cache\Cache;
 use Pam\Crawl\Cache\CacheMode;
 use Pam\Crawl\Cache\CachedEntry;
+use Pam\Crawl\Html\Url;
 use Pam\Crawl\Options;
 
 /**
@@ -20,6 +21,7 @@ use Pam\Crawl\Options;
 final class Fetcher
 {
     private const array RETRY_STATUS = [408, 425, 429, 500, 502, 503, 504];
+    private const array REDIRECT_STATUS = [301, 302, 303, 307, 308];
 
     /** @var \CurlMultiHandle|null kept across runs so a PAM worker reuses warm connections */
     private static ?\CurlMultiHandle $sharedMulti = null;
@@ -34,11 +36,18 @@ final class Fetcher
     private int $proxyCursor = 0;
     private ?\CurlShareHandle $share = null;
     private readonly Robots $robots;
+    /**
+     * With a URL guard and no proxy, every transfer, redirect hops included, goes through the
+     * guard first and connects only where it allows (UrlGuard::pin() returns CURLOPT_RESOLVE);
+     * redirects are followed here instead of by curl, so each hop is checked before it connects.
+     */
+    private readonly bool $guarded;
 
     public function __construct(
         private readonly Options $options,
         private readonly ?Cache $cache = null,
     ) {
+        $this->guarded = $options->urlGuard !== null && $options->proxies === [];
         // robots.txt rules survive across crawls in a persistent PAM worker (TTL inside Robots)
         $this->robots = self::$robotsByAgent[$options->userAgent] ??= new Robots($options->userAgent);
         if (count(self::$robotsByAgent) > 16) {
@@ -234,7 +243,15 @@ final class Fetcher
                     if ($sample !== null) {
                         $base = parse_url($sample->url, PHP_URL_SCHEME) . '://' . (string) parse_url($sample->url, PHP_URL_HOST)
                             . (($port = parse_url($sample->url, PHP_URL_PORT)) ? ':' . $port : '');
-                        $this->start($multi, new Request($base . '/robots.txt', meta: ['robots' => $host]), null);
+                        $robots = new Request($base . '/robots.txt', meta: ['robots' => $host]);
+                        $pin = $this->guard($robots->url);
+                        if (is_array($pin)) {
+                            $this->start($multi, $robots, null, $pin);
+                        } else {
+                            // the guard refuses the host: its requests fail on their own below
+                            $state->robotsChecked = true;
+                            $state->robotsInFlight = false;
+                        }
                     }
                 }
                 continue;
@@ -252,9 +269,14 @@ final class Fetcher
                     yield Response::failed($request, 'blocked by robots.txt');
                     continue;
                 }
+                $pin = $this->guard($request->url);
+                if (is_string($pin)) {
+                    yield new Response($this->origin($request), $request->url, 0, [], '', self::hopElapsed($request), $pin);
+                    continue;
+                }
                 $state->begin($now);
                 $cached = $request->meta['cached'] ?? null;
-                $this->start($multi, $request, $cached instanceof CachedEntry ? $cached : null);
+                $this->start($multi, $request, $cached instanceof CachedEntry ? $cached : null, $pin);
             }
             if ($state->idle()) {
                 unset($this->hosts[$host]);
@@ -262,15 +284,39 @@ final class Fetcher
         }
     }
 
-    private function start(\CurlMultiHandle $multi, Request $request, ?CachedEntry $cached): void
+    /**
+     * The guard's per-transfer curl options for $url ([] without a guard), or the reason it
+     * refuses the URL.
+     *
+     * @return array<int, mixed>|string
+     */
+    private function guard(string $url): array|string
+    {
+        if (!$this->guarded || $this->options->urlGuard === null) {
+            return [];
+        }
+        try {
+            $options = ($this->options->urlGuard)($url);
+        } catch (\InvalidArgumentException $e) {
+            return 'blocked by URL guard: ' . $e->getMessage();
+        }
+        return is_array($options) ? $options : [];
+    }
+
+    /** @param array<int, mixed> $pin the guard's options for this transfer, applied last */
+    private function start(\CurlMultiHandle $multi, Request $request, ?CachedEntry $cached, array $pin = []): void
     {
         $o = $this->options;
-        $buffer = new Buffer($o->maxBytes, isset($request->meta['robots']) ? [] : $o->acceptTypes, isset($request->meta['robots']) ? null : $o->downloadsPath, $o->maxDownloadBytes, $request->url);
+        $buffer = new Buffer($o->maxBytes, isset($request->meta['robots']) ? [] : $o->acceptTypes, isset($request->meta['robots']) ? null : $o->downloadsPath, $o->maxDownloadBytes, $request->url, $this->guarded);
         $handle = curl_init();
         $userAgent = $o->userAgents !== [] ? $o->userAgents[mt_rand(0, count($o->userAgents) - 1)] : $o->userAgent;
         $headers = UserAgent::headers($userAgent);
         foreach ($o->headers + $request->headers as $name => $value) {
             $headers[strtolower($name)] = $value;
+        }
+        $crossOrigin = ($request->meta['crossOrigin'] ?? false) === true;
+        if ($crossOrigin) {
+            unset($headers['authorization'], $headers['cookie']);
         }
         $lines = [];
         foreach ($headers as $name => $value) {
@@ -279,7 +325,7 @@ final class Fetcher
         $options = [
             CURLOPT_URL => $request->url,
             CURLOPT_CUSTOMREQUEST => $request->method,
-            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_FOLLOWLOCATION => !$this->guarded,
             CURLOPT_MAXREDIRS => $o->maxRedirects,
             CURLOPT_CONNECTTIMEOUT_MS => (int) ($o->connectTimeout * 1000),
             CURLOPT_TIMEOUT_MS => (int) ($o->timeout * 1000),
@@ -304,7 +350,7 @@ final class Fetcher
         if ($request->method === 'HEAD') {
             $options[CURLOPT_NOBODY] = true;
         }
-        if ($o->cookies !== []) {
+        if ($o->cookies !== [] && !$crossOrigin) {
             $options[CURLOPT_COOKIE] = implode('; ', array_map(
                 static fn (string $k, string $v): string => $k . '=' . $v,
                 array_keys($o->cookies),
@@ -323,6 +369,12 @@ final class Fetcher
         }
         if ($o->curlOptions !== []) {
             $options = array_replace($options, $o->curlOptions);
+        }
+        if ($pin !== []) {
+            $options = array_replace($options, $pin);
+        }
+        if ($this->guarded) {
+            $options[CURLOPT_FOLLOWLOCATION] = false; // hops go through the guard in complete()
         }
         curl_setopt_array($handle, $options);
         curl_multi_add_handle($multi, $handle);
@@ -402,11 +454,80 @@ final class Fetcher
             return [$cached->toResponse($request)];
         }
 
-        $response = new Response($request, $finalUrl !== '' ? $finalUrl : $request->url, $status, $buffer->headers, $buffer->body, $elapsed, $error, false, $version, $ip, $ttfb, $buffer->file, $certificate);
+        $elapsed += self::hopElapsed($request);
+        if ($this->guarded && $error === null && self::isRedirect($status) && isset($buffer->headers['location'][0])) {
+            $redirects = is_int($request->meta['redirects'] ?? null) ? $request->meta['redirects'] : 0;
+            if ($redirects >= $this->options->maxRedirects) {
+                return [new Response($this->origin($request), $request->url, $status, $buffer->headers, '', $elapsed, 'Number of redirects hit maximum amount', false, $version, $ip, $ttfb)];
+            }
+            $next = $this->redirect($request, $status, $buffer->headers['location'][0], $redirects + 1, $elapsed);
+            if ($next === null) {
+                return [new Response($this->origin($request), $request->url, $status, $buffer->headers, '', $elapsed, 'invalid redirect location', false, $version, $ip, $ttfb)];
+            }
+            $pin = $this->guard($next->url);
+            if (is_string($pin)) {
+                return [new Response($this->origin($request), $next->url, $status, $buffer->headers, '', $elapsed, 'redirect ' . $pin, false, $version, $ip, $ttfb)];
+            }
+            ($this->hosts[$next->host()] ??= new HostState($this->options->perHost, $this->options->delay, $this->options->jitter))->begin(microtime(true));
+            $this->start($multi, $next, null, $pin);
+            return [];
+        }
+
+        $response = new Response($this->origin($request), $finalUrl !== '' ? $finalUrl : $request->url, $status, $buffer->headers, $buffer->body, $elapsed, $error, false, $version, $ip, $ttfb, $buffer->file, $certificate);
         if ($this->cache !== null && $error === null && $buffer->file === null && $request->method === 'GET' && $this->options->cacheMode->writes() && $status >= 200 && $status < 400) {
             $this->cache->put($response);
         }
         return [$response];
+    }
+
+    /** @internal */
+    public static function isRedirect(int $status): bool
+    {
+        return in_array($status, self::REDIRECT_STATUS, true);
+    }
+
+    /**
+     * The next hop of a redirect, as curl builds it: 303 (and 301/302 after a POST) turn into a
+     * GET without a body; once the chain leaves the original scheme, host or port, start() no
+     * longer sends Authorization or cookies.
+     */
+    private function redirect(Request $request, int $status, string $location, int $redirects, float $elapsed): ?Request
+    {
+        $url = Url::resolve($request->url, trim($location));
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        if (($scheme !== 'http' && $scheme !== 'https') || (string) parse_url($url, PHP_URL_HOST) === '') {
+            return null;
+        }
+        $method = $request->method;
+        $body = $request->body;
+        $headers = $request->headers;
+        if (($status === 303 && $method !== 'HEAD') || (in_array($status, [301, 302], true) && $method === 'POST')) {
+            $method = 'GET';
+            $body = null;
+            $headers = array_filter($headers, static fn (string $name): bool => !in_array(strtolower($name), ['content-type', 'content-length'], true), ARRAY_FILTER_USE_KEY);
+        }
+        $crossOrigin = ($request->meta['crossOrigin'] ?? false) === true
+            || strtolower((string) parse_url($url, PHP_URL_HOST)) !== $request->host()
+            || $scheme !== strtolower((string) parse_url($request->url, PHP_URL_SCHEME))
+            || (int) (parse_url($url, PHP_URL_PORT) ?? 0) !== (int) (parse_url($request->url, PHP_URL_PORT) ?? 0);
+        $meta = $request->meta;
+        unset($meta['cached']);
+        $meta = ['origin' => $meta['origin'] ?? $request, 'redirects' => $redirects, 'elapsed' => $elapsed, 'crossOrigin' => $crossOrigin] + $meta;
+        return new Request($url, $method, $body, $headers, $request->depth, $request->parent, $request->score, $meta);
+    }
+
+    /** Seconds the earlier hops of a redirect chain took. */
+    private static function hopElapsed(Request $request): float
+    {
+        $elapsed = $request->meta['elapsed'] ?? 0.0;
+        return is_float($elapsed) ? $elapsed : 0.0;
+    }
+
+    /** The request that started a redirect chain: a hop's response answers it. */
+    private function origin(Request $request): Request
+    {
+        $origin = $request->meta['origin'] ?? null;
+        return $origin instanceof Request ? $origin : $request;
     }
 
     private function waitTime(): float

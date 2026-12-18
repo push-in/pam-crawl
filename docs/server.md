@@ -38,9 +38,16 @@ visible. `/screenshot`, `/pdf` and `/execute_js` need the browser plugin
 without it.
 
 Safety defaults: optional bearer token (`CRAWL_API_TOKEN`; `/health`, `/playground`
-and `/dashboard` stay public and carry no data); private, loopback, link-local and metadata addresses are refused, and
-the connected peer IP is re-checked on every transfer, redirects and deep-crawl
-links included (`CRAWL_ALLOW_PRIVATE=1` to disable). The browser endpoints apply
+and `/dashboard` stay public and carry no data); private, loopback, link-local and metadata addresses are refused
+(`CRAWL_ALLOW_PRIVATE=1` to disable). Before each transfer the guard resolves the host
+(A and AAAA), refuses it when any address is not public, and pins the transfer to the
+address it checked (`CURLOPT_RESOLVE`), so a name that points inside never gets a TCP
+connection and a DNS answer that changes after the check is never used. Redirects are
+followed by the crawler, one checked hop at a time; deep-crawl links, robots.txt, the
+`/seed` checks (`extract_head`, `live_check`) and webhooks go through the same check. The
+connected peer IP is also re-checked on every transfer, as a second layer. With a proxy
+(`proxy` in the crawler config), the proxy resolves the destination, so the guard checks
+the URL and the proxy's address, not the destination's. The browser endpoints apply
 the same guard to every request the page makes (redirects, images, `fetch()`):
 pushinbr/pam-crawl-browser 0.1.4 or newer fetches them through it and keeps Chrome
 from resolving or connecting anything itself, WebSockets included, and they refuse

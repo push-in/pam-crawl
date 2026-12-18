@@ -348,7 +348,8 @@ final readonly class DomainMapper
             $probes[] = Probe::connect('https://' . $label . '.' . $this->domain . '/', $label, $this->dnsTimeout);
         }
         $resolved = [];
-        $dns = new HeadFetcher(count($probes), null, $this->dnsTimeout, $this->dnsTimeout, 0, $this->options->userAgent, $this->options->verifyTls);
+        $dns = new HeadFetcher(count($probes), null, $this->dnsTimeout, $this->dnsTimeout, 0, $this->options->userAgent, $this->options->verifyTls,
+            curlOptions: $this->options->curlOptions, urlGuard: $this->options->urlGuard);
         foreach ($dns->run($probes) as $r) {
             if ($r->resolved()) {
                 $resolved[Data::str($r->probe->tag)] = true;
@@ -771,7 +772,8 @@ final readonly class DomainMapper
     private function http(): HeadFetcher
     {
         return new HeadFetcher($this->concurrency, $this->hitsPerSecond, $this->httpTimeout, min($this->options->connectTimeout, $this->httpTimeout),
-            $this->options->perHost, $this->options->userAgent, $this->options->verifyTls, $this->options->proxies);
+            $this->options->perHost, $this->options->userAgent, $this->options->verifyTls, $this->options->proxies,
+            $this->options->curlOptions, $this->options->urlGuard);
     }
 
     private function store(): SeedCache

@@ -21,6 +21,7 @@ final class Buffer
     private $handle = null;
     private int $written = 0;
     private bool $decided = false;
+    private int $status = 0;
 
     /** @param list<string> $acceptTypes substrings matched against Content-Type; empty accepts all */
     public function __construct(
@@ -29,6 +30,8 @@ final class Buffer
         private readonly ?string $downloadDir = null,
         private readonly int $maxDownloadBytes = 512 * 1024 * 1024,
         private readonly string $url = '',
+        /** drop the body of a 3xx with Location (the Fetcher follows it itself, as curl does) */
+        private readonly bool $skipRedirectBodies = false,
     ) {
     }
 
@@ -37,6 +40,7 @@ final class Buffer
         $length = strlen($line);
         if (str_starts_with($line, 'HTTP/')) {
             $this->headers = []; // new response after a redirect
+            $this->status = (int) (explode(' ', $line, 3)[1] ?? 0);
             return $length;
         }
         $colon = strpos($line, ':');
@@ -49,6 +53,9 @@ final class Buffer
 
     public function write(\CurlHandle $handle, string $chunk): int
     {
+        if ($this->skipRedirectBodies && Fetcher::isRedirect($this->status) && isset($this->headers['location'])) {
+            return strlen($chunk);
+        }
         if (!$this->decided) {
             $this->decided = true;
             if (!$this->decide($chunk)) {

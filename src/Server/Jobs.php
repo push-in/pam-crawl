@@ -175,9 +175,15 @@ final class Jobs
         foreach ((array) ($hook['webhook_headers'] ?? []) as $k => $v) {
             $headers[] = $k . ': ' . Value::text($v);
         }
+        $url = Value::text($hook['webhook_url'] ?? null);
         for ($attempt = 0; $attempt < 5; ++$attempt) {
-            $h = curl_init(Value::text($hook['webhook_url'] ?? null));
-            curl_setopt_array($h, [
+            try {
+                $pin = $this->service->guard->pin($url); // resolved again on every attempt
+            } catch (\InvalidArgumentException) {
+                return; // the host now points somewhere the guard refuses
+            }
+            $h = curl_init($url);
+            curl_setopt_array($h, array_replace([
                 CURLOPT_POST => true,
                 CURLOPT_POSTFIELDS => $body,
                 CURLOPT_HTTPHEADER => $headers,
@@ -186,7 +192,7 @@ final class Jobs
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            ] + $this->service->guard->curlOptions());
+            ], $this->service->guard->curlOptions(), $pin));
             curl_exec($h);
             $status = (int) curl_getinfo($h, CURLINFO_RESPONSE_CODE);
             if ($status >= 200 && $status < 300) {

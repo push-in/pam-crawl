@@ -22,7 +22,13 @@ final class HeadFetcher
     private bool $running = false;
     private float $nextStart = 0.0;
 
-    /** @param list<string> $proxies */
+    /**
+     * @param list<string> $proxies
+     * @param array<int, mixed> $curlOptions raw curl options applied to every transfer (last wins)
+     * @param (\Closure(string): mixed)|null $urlGuard checks every probe URL before it connects
+     *        (throws \InvalidArgumentException to refuse it); an array it returns holds curl options
+     *        for that transfer, applied last (Api\UrlGuard::pin() returns CURLOPT_RESOLVE)
+     */
     public function __construct(
         public readonly int $concurrency = 10,
         /** null or <= 0: no pacing */
@@ -33,6 +39,8 @@ final class HeadFetcher
         public readonly string $userAgent = Options::DEFAULT_USER_AGENT,
         public readonly bool $verifyTls = true,
         public readonly array $proxies = [],
+        public readonly array $curlOptions = [],
+        public readonly ?\Closure $urlGuard = null,
     ) {
     }
 
@@ -47,6 +55,8 @@ final class HeadFetcher
             $options->userAgent,
             $options->verifyTls,
             $options->proxies,
+            $options->curlOptions,
+            $options->urlGuard,
         );
     }
 
@@ -107,9 +117,18 @@ final class HeadFetcher
                         yield new Probed($probe, $probe->url, 0, error: 'unsupported URL', errno: CURLE_URL_MALFORMAT);
                         continue;
                     }
+                    $pin = [];
+                    if ($this->urlGuard !== null) {
+                        try {
+                            $pin = ($this->urlGuard)($probe->url);
+                        } catch (\InvalidArgumentException $e) {
+                            yield new Probed($probe, $probe->url, 0, error: 'blocked by URL guard: ' . $e->getMessage(), errno: CURLE_COULDNT_CONNECT);
+                            continue;
+                        }
+                    }
                     $this->reserve();
                     $buffer = new ProbeBuffer($probe);
-                    $handle = $this->handle($probe, $buffer, $proxy++);
+                    $handle = $this->handle($probe, $buffer, $proxy++, is_array($pin) ? $pin : []);
                     curl_multi_add_handle($multi, $handle);
                     $active[spl_object_id($handle)] = [$probe, $handle, $buffer, microtime(true)];
                 }
@@ -177,7 +196,8 @@ final class HeadFetcher
         }
     }
 
-    private function handle(Probe $probe, ProbeBuffer $buffer, int $cursor): \CurlHandle
+    /** @param array<int, mixed> $pin the guard's options for this transfer, applied last */
+    private function handle(Probe $probe, ProbeBuffer $buffer, int $cursor, array $pin = []): \CurlHandle
     {
         $timeout = $probe->timeout ?? $this->timeout;
         $headers = ['accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'accept-language: en-US,en;q=0.9'];
@@ -219,7 +239,9 @@ final class HeadFetcher
         if ($this->proxies !== []) {
             $options[CURLOPT_PROXY] = $this->proxies[$cursor % count($this->proxies)];
         }
-        curl_setopt_array($handle, $options);
+        // the guard's options go last: nothing above may replace its address checks; a redirect
+        // hop is not pinned, the guard's CURLOPT_PREREQFUNCTION refuses it before any byte is sent
+        curl_setopt_array($handle, array_replace($options, $this->curlOptions, $pin));
         return $handle;
     }
 
