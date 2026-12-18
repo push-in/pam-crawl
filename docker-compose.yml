@@ -4,9 +4,17 @@
 #   docker compose --profile browser up -d crawl-browser   # + Chromium renderer on :11236
 #
 # Set CRAWL_API_TOKEN in the environment or an .env file to require a Bearer token.
+# The server listens on 0.0.0.0 inside the container, which it refuses to do
+# without a token unless CRAWL_ALLOW_NO_TOKEN=1. This file sets that because it
+# publishes the port on the host's 127.0.0.1 only: set CRAWL_API_TOKEN before
+# you change CRAWL_BIND. Serving under another name (a reverse proxy, another
+# container calling http://crawl:11235) needs it in CRAWL_ALLOWED_HOSTS.
 
 x-crawl-env: &crawl-env
   CRAWL_API_TOKEN: ${CRAWL_API_TOKEN:-}
+  CRAWL_ALLOW_NO_TOKEN: ${CRAWL_ALLOW_NO_TOKEN:-1}
+  CRAWL_ALLOWED_HOSTS: ${CRAWL_ALLOWED_HOSTS:-}
+  CRAWL_ALLOWED_ORIGINS: ${CRAWL_ALLOWED_ORIGINS:-}
   CRAWL_WORKERS: ${CRAWL_WORKERS:-2}
   CRAWL_MAX_CONCURRENCY: ${CRAWL_MAX_CONCURRENCY:-16}
   CRAWL_MAX_PAGES: ${CRAWL_MAX_PAGES:-100}

@@ -10,7 +10,7 @@ no framework dependency) and speaks crawl4ai's request/response shapes.
 ```bash
 pam crawl serve --port 11235                                # one worker
 pam crawl serve --workers 4 --token secret                  # PAM cluster (pam start)
-CRAWL_HOST=0.0.0.0 pam start vendor/pushinbr/pam-crawl/server.php --workers 4
+CRAWL_HOST=0.0.0.0 CRAWL_API_TOKEN=secret pam start vendor/pushinbr/pam-crawl/server.php --workers 4
 ```
 
 | Endpoint | Body / query | Returns |
@@ -58,6 +58,40 @@ URLs, 100 pages, depth 5 and a 120 s deadline per request; jobs run in detached
 processes with a bounded, TTL-pruned store shared by all workers. Every limit
 has a `CRAWL_*` variable (see `src/Server/Bootstrap.php`).
 
+### Requests from web pages
+
+The server listens on `127.0.0.1` without a token by default, so it must not
+obey the web pages open in the same machine's browser: a page can send
+requests to `127.0.0.1` (CSRF) and, after DNS rebinding, read the answers under
+its own name. The MCP Streamable HTTP transport asks servers to check `Origin`
+for this reason. Every request goes through these checks before routing:
+
+| Check | Passes | Otherwise |
+| --- | --- | --- |
+| `Host` | `localhost`, `127.0.0.1`, `[::1]` (any port), the names in `CRAWL_ALLOWED_HOSTS` (comma-separated, `*` = any), or no `Host` | `403` |
+| `Origin` | absent (curl, SDKs, MCP clients), the server's own origin (`/playground`, `/dashboard`), or one of `CRAWL_ALLOWED_ORIGINS` (`https://app.example.com`, comma-separated) | `403` |
+| `Sec-Fetch-Site` | absent, `none` or `same-origin`; `cross-site`/`same-site` only with an allowed `Origin`, or on `/playground`, `/dashboard`, `/monitor` and `/health` | `403` |
+| Request body | `Content-Type: application/json` (or `application/*+json`); a request with neither a body nor a `Content-Type` | `415` |
+
+The JSON-only body means a `fetch()` from another origin needs a CORS preflight,
+which the server never grants. Behind a reverse proxy, add the public name to
+`CRAWL_ALLOWED_HOSTS`. A web app on another origin that calls the API needs its
+origin in `CRAWL_ALLOWED_ORIGINS` and a token.
+
+A request that carries the configured token (`Authorization: Bearer …`) skips
+the `Host`, `Origin` and `Sec-Fetch-Site` checks: a page in the browser cannot
+know the token, and a token sent from another origin needs a preflight. So a
+server exposed with `--host 0.0.0.0 --token …` answers clients that reach it by
+its LAN address or any DNS name, with no `CRAWL_ALLOWED_HOSTS`. Requests without
+the token, such as `/health` or the `/playground` page, still go through the
+checks. The body check applies to every request.
+
+Listening on a non-loopback address (`CRAWL_HOST=0.0.0.0`, `--host`) needs
+`CRAWL_API_TOKEN`: without it the server refuses to start, because anyone who
+reaches the port could crawl from the machine and spend its LLM keys. Set
+`CRAWL_ALLOW_NO_TOKEN=1` only when nothing but the host can reach the port (a
+container published on `127.0.0.1`, as `docker-compose.yml` does).
+
 ## Docker
 
 The image ships the PAM runtime (official installer), poppler-utils for PDFs and the
@@ -73,7 +107,13 @@ docker compose up -d                                         # resource-limited 
 docker compose --profile browser up -d crawl-browser         # Chromium + pushinbr/pam-crawl-browser on :11236
 ```
 
-Environment: `CRAWL_API_TOKEN` (bearer auth), `CRAWL_WORKERS` (default 2),
+The image listens on `0.0.0.0` inside the container, so `docker run` needs
+`CRAWL_API_TOKEN` (or `CRAWL_ALLOW_NO_TOKEN=1` with the port published on
+`127.0.0.1` only). `docker compose` publishes on `127.0.0.1` and sets
+`CRAWL_ALLOW_NO_TOKEN=1`: set a token before you change `CRAWL_BIND`.
+
+Environment: `CRAWL_API_TOKEN` (bearer auth), `CRAWL_ALLOW_NO_TOKEN`,
+`CRAWL_ALLOWED_HOSTS`, `CRAWL_ALLOWED_ORIGINS`, `CRAWL_WORKERS` (default 2),
 `CRAWL_MAX_PAGES/URLS/DEPTH/CONCURRENCY`, `CRAWL_DEADLINE`, `CRAWL_CACHE`,
 `CRAWL_ALLOW_PRIVATE`, and LLM keys (`LLM_PROVIDER`, `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`...). State and metrics live in the `/data` volume.

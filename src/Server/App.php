@@ -66,6 +66,8 @@ final class App
         private readonly Docs $docs = new Docs(),
         /** queues of the legacy HTTP+SSE MCP transport (null = /mcp/sse disabled) */
         private readonly ?McpSessions $sessions = null,
+        /** Host / Origin / fetch-metadata / JSON body checks against browser-driven requests */
+        private readonly BrowserGuard $browser = new BrowserGuard(),
     ) {
         $this->started = microtime(true);
     }
@@ -74,8 +76,13 @@ final class App
     {
         $start = microtime(true);
         [$route, $params, $allowed] = $this->match($r->method, $r->path);
+        // a page in the browser cannot send the token: a request that carries it comes from a
+        // client the operator gave it to, under whatever name or address it reaches the server by
+        $refused = $this->bearerValid($r) ? null : ($this->browser->checkSource($r)
+            ?? ($route !== null && !in_array($route, self::PUBLIC, true) ? $this->browser->checkSite($r) : null));
         try {
             $reply = match (true) {
+                $refused !== null => $refused,
                 $route === null && $allowed !== [] => (static function () use ($allowed): HttpReply {
                     $reply = HttpReply::error(405, 'Method not allowed.');
                     $reply->headers['allow'] = implode(', ', $allowed);
@@ -84,6 +91,7 @@ final class App
                 $route === null => HttpReply::error(404, 'Not found.'),
                 !$this->authorized($r, $route) => $this->unauthorized(),
                 strlen($r->body) > $this->service->limits->maxBodyBytes => HttpReply::error(413, 'Request body too large.'),
+                ($unsupported = $this->browser->checkBody($r)) !== null => $unsupported,
                 default => $this->{$route}($r, $params),
             };
         } catch (\JsonException $e) {
@@ -132,6 +140,15 @@ final class App
     {
         if ($this->token === null || $this->token === '' || in_array($route, self::PUBLIC, true)) {
             return true;
+        }
+        return $this->bearerValid($r);
+    }
+
+    /** The request carries the configured API token (false when no token is configured). */
+    private function bearerValid(HttpRequest $r): bool
+    {
+        if ($this->token === null || $this->token === '') {
+            return false;
         }
         $header = (string) $r->header('authorization');
         return preg_match('/^Bearer\s+(\S+)$/i', $header, $m) === 1 && hash_equals($this->token, $m[1]);
