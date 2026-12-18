@@ -71,12 +71,20 @@ for this reason. Every request goes through these checks before routing:
 | `Host` | `localhost`, `127.0.0.1`, `[::1]` (any port), the names in `CRAWL_ALLOWED_HOSTS` (comma-separated, `*` = any), or no `Host` | `403` |
 | `Origin` | absent (curl, SDKs, MCP clients), the server's own origin (`/playground`, `/dashboard`), or one of `CRAWL_ALLOWED_ORIGINS` (`https://app.example.com`, comma-separated) | `403` |
 | `Sec-Fetch-Site` | absent, `none` or `same-origin`; `cross-site`/`same-site` only with an allowed `Origin`, or on `/playground`, `/dashboard`, `/monitor` and `/health` | `403` |
-| Request body | `Content-Type: application/json` (or `application/*+json`) | `415` |
+| Request body | `Content-Type: application/json` (or `application/*+json`); a request with neither a body nor a `Content-Type` | `415` |
 
 The JSON-only body means a `fetch()` from another origin needs a CORS preflight,
 which the server never grants. Behind a reverse proxy, add the public name to
 `CRAWL_ALLOWED_HOSTS`. A web app on another origin that calls the API needs its
 origin in `CRAWL_ALLOWED_ORIGINS` and a token.
+
+A request that carries the configured token (`Authorization: Bearer …`) skips
+the `Host`, `Origin` and `Sec-Fetch-Site` checks: a page in the browser cannot
+know the token, and a token sent from another origin needs a preflight. So a
+server exposed with `--host 0.0.0.0 --token …` answers clients that reach it by
+its LAN address or any DNS name, with no `CRAWL_ALLOWED_HOSTS`. Requests without
+the token, such as `/health` or the `/playground` page, still go through the
+checks. The body check applies to every request.
 
 Listening on a non-loopback address (`CRAWL_HOST=0.0.0.0`, `--host`) needs
 `CRAWL_API_TOKEN`: without it the server refuses to start, because anyone who

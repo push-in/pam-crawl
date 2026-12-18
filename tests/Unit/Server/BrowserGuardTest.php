@@ -49,14 +49,14 @@ final class BrowserGuardTest extends TestCase
         @rmdir($this->dir);
     }
 
-    private function app(BrowserGuard $guard = new BrowserGuard()): App
+    private function app(BrowserGuard $guard = new BrowserGuard(), ?string $token = null): App
     {
         @mkdir($this->dir, 0700, true);
         $service = new Service(new UrlGuard(), new Limits(maxUrls: 3, maxBodyBytes: 4096));
         $metrics = new Metrics($this->dir . '/metrics.json');
         $jobs = new Jobs(new JobStore($this->dir . '/jobs'), $service, $metrics, static function (): void {
         });
-        return new App($service, $jobs, $metrics, null, new McpServer($service), browser: $guard);
+        return new App($service, $jobs, $metrics, $token, new McpServer($service), browser: $guard);
     }
 
     /**
@@ -113,6 +113,48 @@ final class BrowserGuardTest extends TestCase
         }
         // no body, no type needed
         self::assertNotSame(415, $app->handle(self::post('/mcp/messages', '', []))->status);
+    }
+
+    public function testAFormTheRuntimeAlreadyParsedIsStillRefused(): void
+    {
+        // the runtime consumes form and multipart bodies and hands over body === ''
+        $app = $this->app();
+        foreach (['multipart/form-data; boundary=x', 'application/x-www-form-urlencoded', 'text/plain'] as $type) {
+            $reply = $app->handle(self::post('/md', '', ['host' => '127.0.0.1:11235', 'content-type' => $type]));
+            self::assertSame(415, $reply->status, "Content-Type '{$type}' with the body parsed away");
+        }
+    }
+
+    public function testATokenHolderReachesAnExposedServerByAnyName(): void
+    {
+        // QA of #882: `crawl serve --host 0.0.0.0 --token t`, called by the machine's LAN address
+        $app = $this->app(token: 't');
+        $body = (string) json_encode(['url' => self::RAW]);
+        $lan = ['host' => '192.168.1.176:18882', 'content-type' => 'application/json'];
+
+        self::assertSame(200, $app->handle(self::post('/md', $body, $lan + ['authorization' => 'Bearer t']))->status);
+        self::assertSame(200, $app->handle(self::post('/md', $body, $lan + ['authorization' => 'bearer t', 'origin' => 'https://other.example', 'sec-fetch-site' => 'cross-site']))->status, 'a page cannot send the token: the browser checks do not apply');
+        self::assertSame(200, $app->handle(new HttpRequest('GET', '/metrics', [], ['host' => 'crawl.lan', 'authorization' => 'Bearer t']))->status);
+
+        // without the token, or with a wrong one, the browser checks run first
+        self::assertSame(403, $app->handle(self::post('/md', $body, $lan))->status);
+        self::assertSame(403, $app->handle(self::post('/md', $body, $lan + ['authorization' => 'Bearer wrong']))->status);
+        self::assertSame(403, $app->handle(new HttpRequest('GET', '/health', [], ['host' => 'rebind.attacker.example']))->status, 'public routes have no token to show');
+        // on loopback, the token is still required
+        self::assertSame(401, $app->handle(self::post('/md', $body, ['host' => '127.0.0.1:18882', 'content-type' => 'application/json']))->status);
+        // the token does not lift the body check
+        self::assertSame(415, $app->handle(self::post('/md', $body, ['content-type' => 'text/plain', 'authorization' => 'Bearer t'] + $lan))->status);
+    }
+
+    public function testAnAuthorizationHeaderMeansNothingWithoutAConfiguredToken(): void
+    {
+        $app = $this->app();
+        $reply = $app->handle(new HttpRequest('GET', '/metrics', [], ['host' => 'rebind.attacker.example', 'authorization' => 'Bearer anything']));
+        self::assertSame(403, $reply->status);
+        $reply = $app->handle(self::post('/crawl/job', '{"urls":["https://example.com/"]}', [
+            'host' => '127.0.0.1:11235', 'origin' => 'https://attacker.example', 'content-type' => 'application/json', 'authorization' => 'Bearer ',
+        ]));
+        self::assertSame(403, $reply->status);
     }
 
     public function testTheServersOwnPagesMayCallIt(): void

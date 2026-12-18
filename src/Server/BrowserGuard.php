@@ -73,10 +73,14 @@ final readonly class BrowserGuard
         return null;
     }
 
-    /** A request body must be JSON; null when it is (or when there is no body). */
+    /**
+     * A request body must be JSON; null when it is, or when nothing was sent. The runtime
+     * parses form and multipart bodies itself and hands over an empty body, so their
+     * Content-Type is refused even then.
+     */
     public function checkBody(HttpRequest $r): ?HttpReply
     {
-        if ($r->body === '') {
+        if ($r->body === '' && $r->header('content-type') === null) {
             return null;
         }
         $type = strtolower(trim(explode(';', (string) $r->header('content-type'), 2)[0]));

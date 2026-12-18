@@ -76,8 +76,10 @@ final class App
     {
         $start = microtime(true);
         [$route, $params, $allowed] = $this->match($r->method, $r->path);
-        $refused = $this->browser->checkSource($r)
-            ?? ($route !== null && !in_array($route, self::PUBLIC, true) ? $this->browser->checkSite($r) : null);
+        // a page in the browser cannot send the token: a request that carries it comes from a
+        // client the operator gave it to, under whatever name or address it reaches the server by
+        $refused = $this->bearerValid($r) ? null : ($this->browser->checkSource($r)
+            ?? ($route !== null && !in_array($route, self::PUBLIC, true) ? $this->browser->checkSite($r) : null));
         try {
             $reply = match (true) {
                 $refused !== null => $refused,
@@ -138,6 +140,15 @@ final class App
     {
         if ($this->token === null || $this->token === '' || in_array($route, self::PUBLIC, true)) {
             return true;
+        }
+        return $this->bearerValid($r);
+    }
+
+    /** The request carries the configured API token (false when no token is configured). */
+    private function bearerValid(HttpRequest $r): bool
+    {
+        if ($this->token === null || $this->token === '') {
+            return false;
         }
         $header = (string) $r->header('authorization');
         return preg_match('/^Bearer\s+(\S+)$/i', $header, $m) === 1 && hash_equals($this->token, $m[1]);
