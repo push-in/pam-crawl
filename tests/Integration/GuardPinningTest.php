@@ -11,6 +11,8 @@ use Pam\Crawl\Fetch\IterableSource;
 use Pam\Crawl\Fetch\Request;
 use Pam\Crawl\Fetch\Response;
 use Pam\Crawl\Options;
+use Pam\Crawl\Seed\HeadFetcher;
+use Pam\Crawl\Seed\UrlSeeder;
 use Pam\Crawl\Server\JobStore;
 use Pam\Crawl\Server\Jobs;
 use Pam\Crawl\Server\Metrics;
@@ -64,6 +66,24 @@ final class GuardPinningTest extends TestCase
         $control = self::fetch($before, ['http://inside.test:' . $port . '/']);
         self::assertNotNull($control[0]->error);
         self::assertSame(1, self::connections($listener), 'the control should connect once (and send nothing)');
+    }
+
+    public function testSeedProbesGoThroughTheGuard(): void
+    {
+        // /seed with extract_head or live_check validates the URLs a sitemap lists through
+        // HeadFetcher: an internal one must be refused before it connects (push-in/pam-team#877)
+        [$listener, $port] = self::listener();
+        $guard = new UrlGuard(resolver: static fn (string $host): array => $host === 'inside.test' ? ['127.0.0.1'] : []);
+        $options = $guard->protect(\Pam\Crawl\Crawl::url('https://example.com/'))->options();
+        $url = 'http://inside.test:' . $port . '/internal-admin-panel';
+
+        $probed = HeadFetcher::fromOptions($options)->one($url);
+        self::assertSame('blocked by URL guard: Host inside.test resolves to a private or reserved address (set CRAWL_ALLOW_PRIVATE=1 to allow).', $probed->error);
+        $seeds = UrlSeeder::list([$url], $options)->cache(false)->urls();
+        self::assertCount(1, $seeds);
+        self::assertNull($seeds[0]->head);
+        self::assertFalse($seeds[0]->valid());
+        self::assertSame(0, self::connections($listener), 'a seed probe reached the internal port');
     }
 
     public function testAWebhookToANameThatResolvesInsideIsNotDelivered(): void

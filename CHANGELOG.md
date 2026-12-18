@@ -19,7 +19,14 @@ All notable changes to this project are documented here. The format follows
   checked and pinned before it connects (303, and 301/302 after a POST, become a GET;
   `Authorization` and cookies are not sent once the chain leaves the original origin).
   The connected-address check stays as a second layer. pushinbr/pam-crawl-browser
-  0.1.6 applies the same options to every request of a rendered page.
+  0.1.9 applies the same options to every request of a rendered page (older versions keep
+  the connected-address check only).
+- `/seed` with `extract_head` or `live_check` (and the MCP `seed` tool) validated the URLs a
+  sitemap lists through `HeadFetcher`, which had no guard at all: a public sitemap listing
+  internal URLs made the server fetch them and return their `<head>` (title, meta, links,
+  JSON-LD). `HeadFetcher::fromOptions()` now carries the crawler's curl options and URL
+  guard (new `$curlOptions` and `$urlGuard` constructor arguments), and so does
+  `DomainMapper`.
 - Webhook deliveries are pinned to the checked address of the webhook host.
 
 ## [0.1.5] - 2026-12-09
