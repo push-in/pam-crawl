@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-18
+
 ### Security
 - The SSRF guard connected first and checked later: `CURLOPT_PREREQFUNCTION` sees the peer
   address only after the TCP handshake, so a public name resolving to an internal address
