@@ -13,7 +13,10 @@ use Pam\Crawl\Mcp\Server as McpServer;
  * runtime's built-in HTTP server (`Pam\Http\Server`, no framework needed).
  *
  *   CRAWL_HOST / CRAWL_PORT      bind address (127.0.0.1:11235, crawl4ai's port)
- *   CRAWL_API_TOKEN              require "Authorization: Bearer <token>"
+ *   CRAWL_API_TOKEN              require "Authorization: Bearer <token>" (needed to bind a
+ *                                non-loopback address, unless CRAWL_ALLOW_NO_TOKEN=1)
+ *   CRAWL_ALLOWED_HOSTS          extra Host names to answer under (loopback names always; `*` = any)
+ *   CRAWL_ALLOWED_ORIGINS        browser origins allowed to call the API (none by default)
  *   CRAWL_STATE_DIR              job + metrics state shared by workers
  *   CRAWL_ALLOW_PRIVATE=1        allow private/loopback targets (SSRF guard off)
  *   CRAWL_CACHE=path|1           persistent HTTP cache for all requests
@@ -70,7 +73,33 @@ final class Bootstrap
             is_string($token) && $token !== '' ? $token : null,
             getenv('CRAWL_MCP') === '0' ? null : new McpServer($service),
             sessions: getenv('CRAWL_MCP') === '0' ? null : McpSessions::fromEnv(self::stateDir()),
+            browser: BrowserGuard::fromEnv(),
         );
+    }
+
+    /**
+     * Refuses to listen on a non-loopback address without CRAWL_API_TOKEN:
+     * anyone who reaches the port could crawl from this machine and spend its
+     * LLM keys. CRAWL_ALLOW_NO_TOKEN=1 opts out (a container whose port is
+     * published on the host's loopback only, as docker-compose.yml does).
+     */
+    public static function assertTokenForBind(string $host): void
+    {
+        $token = getenv('CRAWL_API_TOKEN');
+        if ((is_string($token) && $token !== '') || getenv('CRAWL_ALLOW_NO_TOKEN') === '1' || self::loopback($host)) {
+            return;
+        }
+        throw new \RuntimeException("Refusing to listen on {$host} without CRAWL_API_TOKEN: set a token (or --token), "
+            . 'bind 127.0.0.1, or set CRAWL_ALLOW_NO_TOKEN=1 when only the host can reach the port.');
+    }
+
+    public static function loopback(string $host): bool
+    {
+        $host = strtolower(trim($host, " []"));
+        if ($host === 'localhost' || $host === '::1') {
+            return true;
+        }
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && str_starts_with($host, '127.');
     }
 
     public static function onPam(): bool
@@ -128,6 +157,7 @@ final class Bootstrap
         }
         $host ??= getenv('CRAWL_HOST') ?: '127.0.0.1';
         $port ??= (int) (getenv('CRAWL_PORT') ?: getenv('PAM_PORT') ?: 11235);
+        self::assertTokenForBind($host);
         $app = self::app();
         $limits = Service::fromEnv()->limits;
         \Pam\Http\Server::create(static function (\Pam\Http\Request $request, \Pam\Http\Response $response) use ($app): \Pam\Http\Response {

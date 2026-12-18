@@ -15,7 +15,8 @@ pam vendor/bin/crawl serve --workers 4 --token secret         # PAM cluster, bea
 php -S 127.0.0.1:11235 vendor/pushinbr/pam-crawl/server.php   # plain PHP, development only
 ```
 
-It listens on `127.0.0.1` by default (`--host 0.0.0.0` to expose it). Open
+It listens on `127.0.0.1` by default (`--host 0.0.0.0 --token secret` to expose it; see
+[requests from web pages](../../docs/server.md#requests-from-web-pages)). Open
 <http://127.0.0.1:11235/playground> to build requests interactively and
 <http://127.0.0.1:11235/dashboard> for live statistics. Stop it with Ctrl-C.
 
