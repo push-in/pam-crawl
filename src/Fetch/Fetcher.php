@@ -370,6 +370,10 @@ final class Fetcher
         if ($o->curlOptions !== []) {
             $options = array_replace($options, $o->curlOptions);
         }
+        if ($crossOrigin) {
+            // a hop followed by hand sets curlOptions again: drop their credentials as curl would
+            $options = CrossOrigin::withoutCredentials($options);
+        }
         if ($pin !== []) {
             $options = array_replace($options, $pin);
         }

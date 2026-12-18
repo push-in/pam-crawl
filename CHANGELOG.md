@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- A crawl with the URL guard (`->urlGuard()`, `UrlGuard::protect()`) follows redirects itself
+  since 0.1.6 and set `curlOptions` again on every hop, so credentials passed there
+  (`CURLOPT_USERPWD`, `CURLOPT_USERNAME`/`CURLOPT_PASSWORD`, `CURLOPT_XOAUTH2_BEARER`,
+  `CURLOPT_COOKIE`, and `Authorization`, `Cookie` or `Proxy-Authorization` lines of
+  `CURLOPT_HTTPHEADER`) reached the redirect target, even on another host. Once the chain
+  leaves the first request's scheme, host and port, those options are dropped, as curl does
+  for its own redirects; `CURLOPT_UNRESTRICTED_AUTH` keeps them, as in curl
+  (push-in/pam-team#888).
+
 ## [0.1.6] - 2026-12-18
 
 ### Security

@@ -15,7 +15,8 @@ header('Content-Type: text/html; charset=utf-8');
 echo '<html><head><title>page</title></head><body>', htmlspecialchars(json_encode([
     'host' => $_SERVER['HTTP_HOST'] ?? '',
     'method' => $_SERVER['REQUEST_METHOD'] ?? '',
-    'authorization' => isset($_SERVER['HTTP_AUTHORIZATION']),
+    'authorization' => isset($_SERVER['HTTP_AUTHORIZATION']) || isset($_SERVER['PHP_AUTH_USER']),
+    'cookie' => isset($_SERVER['HTTP_COOKIE']),
     'body' => file_get_contents('php://input'),
 ], JSON_THROW_ON_ERROR)), '</body></html>';
 return true;
