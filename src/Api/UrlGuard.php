@@ -10,9 +10,14 @@ use Pam\Crawl\Crawler;
  * SSRF protection for user-supplied URLs.
  *
  * check() rejects bad schemes and private/loopback/link-local/metadata hosts
- * up front; curlOptions() installs a CURLOPT_PREREQFUNCTION that re-checks the
- * actual connected IP on every transfer, which also covers redirects, links
- * followed by deep crawls and DNS rebinding.
+ * up front. pin() also resolves the host, refuses it when any of its addresses
+ * is not public and returns the curl options that make the transfer connect to
+ * that checked address only (CURLOPT_RESOLVE), so a name that points inside
+ * never gets a TCP connection, not even one closed before the first byte, and
+ * a DNS answer that changes after the check (rebinding) is never used.
+ * curlOptions() installs a CURLOPT_PREREQFUNCTION that re-checks the actual
+ * connected IP on every transfer, as a second layer (and the only one through
+ * a proxy, where the guard sees the proxy's address, not the destination's).
  */
 final readonly class UrlGuard
 {
@@ -21,6 +26,8 @@ final readonly class UrlGuard
     /**
      * @param list<string> $allowHosts when non-empty, only these hosts (and their subdomains) are accepted
      * @param list<string> $blockHosts hosts (and their subdomains) always rejected
+     * @param (\Closure(string): list<string>)|null $resolver the A and AAAA addresses of a host
+     *        (an empty list when it does not resolve); defaults to resolve()
      */
     public function __construct(
         public bool $allowPrivate = false,
@@ -28,6 +35,7 @@ final readonly class UrlGuard
         public array $blockHosts = [],
         public bool $allowRaw = true,
         public int $maxLength = 4096,
+        public ?\Closure $resolver = null,
     ) {
     }
 
@@ -74,6 +82,90 @@ final readonly class UrlGuard
         }
         $this->checkHost($host);
         return $url;
+    }
+
+    /**
+     * check() for a URL about to be fetched, plus the curl options that pin the transfer to the
+     * address that was checked: CURLOPT_RESOLVE for the URL's host and port, so curl neither
+     * resolves the name again nor connects anywhere else, while SNI, the Host header and the
+     * certificate check keep the name. Every address of the host must be public: a name with a
+     * public A and an internal AAAA is refused. Empty when there is nothing to pin (private
+     * addresses allowed, or an IP literal, which check() already judged).
+     *
+     * @return array<int, mixed>
+     * @throws \InvalidArgumentException with a client-safe message
+     */
+    public function pin(string $url): array
+    {
+        $url = $this->check($url, false);
+        if ($this->allowPrivate) {
+            return [];
+        }
+        $parts = (array) parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $bare = rtrim(trim($host, '[]'), '.');
+        if (filter_var($bare, FILTER_VALIDATE_IP) !== false) {
+            return [];
+        }
+        $ascii = self::ascii($bare);
+        $addresses = ($this->resolver ?? self::resolve(...))($ascii);
+        if ($addresses === []) {
+            throw new \InvalidArgumentException("Host {$bare} does not resolve.");
+        }
+        $chosen = null;
+        foreach ($addresses as $address) {
+            if (!self::isPublicIp($address)) {
+                throw new \InvalidArgumentException("Host {$bare} resolves to a private or reserved address (set CRAWL_ALLOW_PRIVATE=1 to allow).");
+            }
+            if ($chosen === null || (str_contains($chosen, ':') && !str_contains($address, ':'))) {
+                $chosen = $address; // the first IPv4, else the first IPv6
+            }
+        }
+        $port = (int) ($parts['port'] ?? (strtolower((string) ($parts['scheme'] ?? '')) === 'https' ? 443 : 80));
+        $target = str_contains((string) $chosen, ':') ? '[' . $chosen . ']' : (string) $chosen;
+        // '+' (libcurl 7.75+) lets the entry expire from a long-lived multi handle's DNS cache
+        $prefix = (curl_version()['version_number'] ?? 0) >= 0x074B00 ? '+' : '';
+        $entries = [];
+        foreach (array_unique([$bare, $bare . '.', $ascii, $ascii . '.']) as $name) {
+            $entries[] = $prefix . $name . ':' . $port . ':' . $target;
+        }
+        return [CURLOPT_RESOLVE => $entries];
+    }
+
+    /**
+     * The A and AAAA addresses of $host from the system resolver: A through gethostbynamel(),
+     * which follows nsswitch (/etc/hosts included, like curl), and AAAA from DNS. Successful
+     * answers are kept for 10 seconds per process, so a deep crawl does not block on DNS for
+     * every page of the same host.
+     *
+     * @return list<string>
+     */
+    public static function resolve(string $host): array
+    {
+        /** @var array<string, array{float, list<string>}> $cache */
+        static $cache = [];
+        $now = microtime(true);
+        if (isset($cache[$host]) && $cache[$host][0] > $now) {
+            return $cache[$host][1];
+        }
+        $addresses = @gethostbynamel($host) ?: [];
+        $records = @dns_get_record($host, DNS_AAAA);
+        foreach (is_array($records) ? $records : [] as $record) {
+            if (is_string($record['ipv6'] ?? null)) {
+                $addresses[] = $record['ipv6'];
+            }
+        }
+        $addresses = array_values(array_unique($addresses));
+        if ($addresses !== []) {
+            if (count($cache) >= 256) {
+                $cache = array_filter($cache, static fn (array $entry): bool => $entry[0] > $now);
+                if (count($cache) >= 256) {
+                    $cache = [];
+                }
+            }
+            $cache[$host] = [$now + 10.0, $addresses];
+        }
+        return $addresses;
     }
 
     public function checkHost(string $host): void
@@ -163,8 +255,11 @@ final readonly class UrlGuard
     }
 
     /**
-     * The crawler with the guard on every transfer, and on every request of a rendered page
-     * (pushinbr/pam-crawl-browser fetches them through check(), with these curl options).
+     * The crawler with the guard on every transfer: each URL, redirect hops included, goes
+     * through pin() and the transfer connects to the checked address only. Every request of a
+     * rendered page goes the same way (pushinbr/pam-crawl-browser fetches them through the
+     * guard, with these curl options). Call it after ->proxy(): through a proxy the destination
+     * is resolved by the proxy, so the guard only checks the URL and the proxy's address.
      */
     public function protect(Crawler $crawler): Crawler
     {
@@ -173,7 +268,10 @@ final readonly class UrlGuard
         }
         $options = $this->curlOptions();
         $crawler = $options === [] ? $crawler : $crawler->curlOptions($options);
-        return $crawler->urlGuard(fn (string $url): string => $this->check($url, false));
+        if ($this->allowPrivate || $crawler->options()->proxies !== []) {
+            return $crawler->urlGuard(fn (string $url): string => $this->check($url, false));
+        }
+        return $crawler->urlGuard(fn (string $url): array => $this->pin($url));
     }
 
     private static function inCidr(string $ip, string $net, int $bits): bool
@@ -185,6 +283,15 @@ final readonly class UrlGuard
         }
         $mask = -1 << (32 - $bits);
         return ($a & $mask) === ($b & $mask);
+    }
+
+    private static function ascii(string $host): string
+    {
+        if (preg_match('/[^\x00-\x7f]/', $host) !== 1 || !function_exists('idn_to_ascii')) {
+            return $host;
+        }
+        $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+        return is_string($ascii) && $ascii !== '' ? strtolower($ascii) : $host;
     }
 
     private function short(string $url): string

@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pam\Crawl\Tests\Integration;
+
+use Pam\Crawl\Api\Service;
+use Pam\Crawl\Api\UrlGuard;
+use Pam\Crawl\Fetch\Fetcher;
+use Pam\Crawl\Fetch\IterableSource;
+use Pam\Crawl\Fetch\Request;
+use Pam\Crawl\Fetch\Response;
+use Pam\Crawl\Options;
+use Pam\Crawl\Server\JobStore;
+use Pam\Crawl\Server\Jobs;
+use Pam\Crawl\Server\Metrics;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The URL guard on real sockets (push-in/pam-team#251): a name that resolves inside gets no TCP
+ * connection at all, the transfer connects to the address the guard checked (never to what DNS
+ * says later), and every redirect hop is checked before it connects.
+ *
+ * Connections are counted on a listener this process owns: the kernel completes the handshake
+ * of a connection waiting in the backlog, so accepting afterwards counts every connect, even
+ * one curl closed before sending a byte.
+ */
+final class GuardPinningTest extends TestCase
+{
+    /** @var list<resource> */
+    private array $procs = [];
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        if (!function_exists('curl_init') || !defined('CURLOPT_PREREQFUNCTION')) {
+            self::markTestSkipped('curl with CURLOPT_PREREQFUNCTION (libcurl 7.80+) needed');
+        }
+        $this->dir = sys_get_temp_dir() . '/pam-crawl-guard-' . bin2hex(random_bytes(4));
+        mkdir($this->dir, 0700, true);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->procs as $proc) {
+            proc_terminate($proc); // the exact php -S process this test started
+            proc_close($proc);
+        }
+        exec('rm -rf ' . escapeshellarg($this->dir));
+    }
+
+    public function testANameThatResolvesInsideGetsNoConnection(): void
+    {
+        [$listener, $port] = self::listener();
+        $guard = new UrlGuard(resolver: static fn (string $host): array => $host === 'inside.test' ? ['127.0.0.1'] : []);
+        $responses = self::fetch($guard->protect(\Pam\Crawl\Crawl::url('http://inside.test:' . $port . '/'))->options(), ['http://inside.test:' . $port . '/']);
+
+        self::assertSame(0, self::connections($listener), 'the guard let a TCP connection reach the internal port');
+        self::assertCount(1, $responses);
+        self::assertStringContainsString('blocked by URL guard: Host inside.test resolves to a private or reserved address', (string) $responses[0]->error);
+
+        // control: the connected-address check alone (the guard before #251) refuses after connecting
+        $before = new Options(retries: 0, curlOptions: $guard->curlOptions() + [CURLOPT_RESOLVE => ['inside.test:' . $port . ':127.0.0.1']]);
+        $control = self::fetch($before, ['http://inside.test:' . $port . '/']);
+        self::assertNotNull($control[0]->error);
+        self::assertSame(1, self::connections($listener), 'the control should connect once (and send nothing)');
+    }
+
+    public function testAWebhookToANameThatResolvesInsideIsNotDelivered(): void
+    {
+        [$listener, $port] = self::listener();
+        $guard = new UrlGuard(resolver: static fn (string $host): array => $host === 'inside.test' ? ['127.0.0.1'] : []);
+        $jobs = new Jobs(new JobStore($this->dir . '/jobs'), new Service($guard), new Metrics());
+        $notify = \Closure::bind(fn (array $hook, array $job) => $this->notify($hook, $job), $jobs, Jobs::class);
+        $started = microtime(true);
+        $notify(['webhook_url' => 'http://inside.test:' . $port . '/hook'], ['task_id' => 't1', 'type' => 'crawl', 'status' => JobStore::COMPLETED, 'url' => ['https://example.com/']]);
+
+        self::assertLessThan(1.0, microtime(true) - $started, 'a refused webhook must not be retried');
+        self::assertSame(0, self::connections($listener), 'the webhook reached the internal port');
+    }
+
+    public function testTheTransferUsesThePinnedAddressAndEveryHopIsChecked(): void
+    {
+        $server = $this->serve();
+        [$listener, $internal] = self::listener();
+        $checked = [];
+        // a stand-in for UrlGuard::pin(): public.test and other.test are "public" (pinned to the
+        // test server; neither exists in DNS), inside.test is refused
+        $guard = function (string $url) use ($server, &$checked): array {
+            $checked[] = $url;
+            $host = (string) parse_url($url, PHP_URL_HOST);
+            if (!in_array($host, ['public.test', 'other.test'], true)) {
+                throw new \InvalidArgumentException("Host {$host} resolves to a private or reserved address.");
+            }
+            return [CURLOPT_RESOLVE => [$host . ':' . $server . ':127.0.0.1']];
+        };
+        $options = new Options(retries: 0, urlGuard: $guard, headers: ['Authorization' => 'Bearer t']);
+        $public = 'http://public.test:' . $server;
+        $other = 'http://other.test:' . $server;
+        $inside = 'http://inside.test:' . $internal . '/secret';
+
+        $responses = self::fetch($options, [
+            $public . '/page',
+            $public . '/redirect?to=' . rawurlencode($other . '/page'),
+            $public . '/redirect?to=' . rawurlencode('/page?same=1') . '&status=301',
+            $public . '/redirect?to=' . rawurlencode($inside),
+        ]);
+        $byUrl = [];
+        foreach ($responses as $response) {
+            $byUrl[$response->request->url] = $response;
+        }
+
+        // pinned: neither name resolves, curl connected to the address the guard returned
+        $page = $byUrl[$public . '/page'];
+        self::assertNull($page->error);
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('&quot;host&quot;:&quot;public.test:' . $server . '&quot;', $page->body, 'Host keeps the name');
+        self::assertStringContainsString('&quot;authorization&quot;:true', $page->body);
+
+        // a redirect to another host is checked and pinned before it connects; Authorization stays behind
+        $moved = $byUrl[$public . '/redirect?to=' . rawurlencode($other . '/page')];
+        self::assertNull($moved->error);
+        self::assertSame(200, $moved->status);
+        self::assertSame($other . '/page', $moved->url);
+        self::assertStringContainsString('&quot;host&quot;:&quot;other.test:' . $server . '&quot;', $moved->body);
+        self::assertStringContainsString('&quot;authorization&quot;:false', $moved->body);
+        self::assertContains($other . '/page', $checked);
+
+        // a relative Location stays on the host, with the original request as the answer's request
+        $relative = $byUrl[$public . '/redirect?to=' . rawurlencode('/page?same=1') . '&status=301'];
+        self::assertSame(200, $relative->status);
+        self::assertSame($public . '/page?same=1', $relative->url);
+
+        // a redirect into the network is refused before any connection
+        $refused = $byUrl[$public . '/redirect?to=' . rawurlencode($inside)];
+        self::assertSame('redirect blocked by URL guard: Host inside.test resolves to a private or reserved address.', $refused->error);
+        self::assertSame($inside, $refused->url);
+        self::assertSame(0, self::connections($listener), 'a redirect hop reached the internal port');
+    }
+
+    public function testRedirectRulesMatchCurl(): void
+    {
+        $server = $this->serve();
+        $guard = static fn (string $url): array => [CURLOPT_RESOLVE => [parse_url($url, PHP_URL_HOST) . ':' . $server . ':127.0.0.1']];
+        $public = 'http://public.test:' . $server;
+
+        // 303 after a POST: GET without the body; 307 keeps the method and the body
+        $post = new Options(retries: 0, urlGuard: $guard);
+        $see = self::fetch($post, [$public . '/redirect?status=303'], 'POST', 'a=1')[0];
+        self::assertStringContainsString('&quot;method&quot;:&quot;GET&quot;', $see->body);
+        self::assertStringContainsString('&quot;body&quot;:&quot;&quot;', $see->body);
+        $temporary = self::fetch($post, [$public . '/redirect?status=307'], 'POST', 'a=1')[0];
+        self::assertStringContainsString('&quot;method&quot;:&quot;POST&quot;', $temporary->body);
+        self::assertStringContainsString('&quot;body&quot;:&quot;a=1&quot;', $temporary->body);
+
+        // maxRedirects counts the hops, like CURLOPT_MAXREDIRS
+        $loop = $public . '/redirect?to=' . rawurlencode('/redirect?to=' . rawurlencode('/page'));
+        self::assertSame('Number of redirects hit maximum amount', self::fetch(new Options(retries: 0, maxRedirects: 1, urlGuard: $guard), [$loop])[0]->error);
+        self::assertSame(200, self::fetch(new Options(retries: 0, maxRedirects: 2, urlGuard: $guard), [$loop])[0]->status);
+
+        // a Location to another scheme is not followed
+        $ftp = self::fetch($post, [$public . '/redirect?to=' . rawurlencode('ftp://public.test/x')])[0];
+        self::assertSame('invalid redirect location', $ftp->error);
+    }
+
+    /**
+     * @param list<string> $urls
+     * @return list<Response>
+     */
+    private static function fetch(Options $options, array $urls, string $method = 'GET', ?string $body = null): array
+    {
+        return iterator_to_array((new Fetcher($options))->run(new IterableSource($urls, $method, $body)), false);
+    }
+
+    /** @return array{resource, int} a listening socket that never accepts by itself, and its port */
+    private static function listener(): array
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        self::assertIsResource($socket, $error);
+        $name = (string) stream_socket_get_name($socket, false);
+        return [$socket, (int) substr($name, strrpos($name, ':') + 1)];
+    }
+
+    /** @param resource $listener */
+    private static function connections($listener): int
+    {
+        $count = 0;
+        while (($client = @stream_socket_accept($listener, 0.2)) !== false) {
+            fclose($client);
+            ++$count;
+        }
+        return $count;
+    }
+
+    /** Starts `php -S` with the guard router on a free port; returns the port. */
+    private function serve(): int
+    {
+        $php = self::php();
+        if ($php === null) {
+            self::markTestSkipped('php CLI with the built-in server needed');
+        }
+        [$probe, $port] = self::listener();
+        fclose($probe);
+        $router = dirname(__DIR__) . '/fixtures/guard-router.php';
+        $env = array_filter(getenv(), static fn (string $k): bool => !in_array($k, ['PHPRC', 'PHP_INI_SCAN_DIR', 'PHP_CLI_SERVER_WORKERS'], true) && !str_starts_with($k, 'PAM_'), ARRAY_FILTER_USE_KEY);
+        $log = $this->dir . '/router.log';
+        $proc = proc_open([$php, '-S', '127.0.0.1:' . $port, $router], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']], $pipes, dirname($router), $env);
+        self::assertIsResource($proc);
+        $this->procs[] = $proc;
+        for ($i = 0; $i < 100; ++$i) {
+            $socket = @stream_socket_client('tcp://127.0.0.1:' . $port, $errno, $error, 0.1);
+            if (is_resource($socket)) {
+                fclose($socket);
+                return $port;
+            }
+            usleep(50_000);
+        }
+        self::fail('php -S did not start: ' . (string) @file_get_contents($log));
+    }
+
+    private static function php(): ?string
+    {
+        // under the PAM runtime PHP_BINARY is pam (which has no -S): use a stock php from PATH
+        if (str_starts_with(basename(PHP_BINARY), 'php') && !\Pam\Crawl\Server\Bootstrap::onPam()) {
+            return PHP_BINARY;
+        }
+        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $dir) {
+            if ($dir !== '' && !str_contains($dir, '/pam/') && !str_contains($dir, '.pam') && is_file($dir . '/php') && is_executable($dir . '/php')) {
+                return $dir . '/php';
+            }
+        }
+        return null;
+    }
+}

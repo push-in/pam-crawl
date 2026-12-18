@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- The SSRF guard connected first and checked later: `CURLOPT_PREREQFUNCTION` sees the peer
+  address only after the TCP handshake, so a public name resolving to an internal address
+  opened (and closed) a connection to it, enough to map open ports by timing through `/md`,
+  `/crawl`, the browser endpoints and the MCP tools. `UrlGuard::pin()` now resolves the host
+  (A through the system resolver, `/etc/hosts` included, and AAAA), refuses it when any of
+  its addresses is not public, and returns `CURLOPT_RESOLVE` with the checked address, so
+  curl connects there only and never re-resolves (DNS rebinding). `UrlGuard::protect()`
+  makes the crawler's URL guard return these options; the fetcher applies them per
+  transfer and, with a guard and no proxy, follows redirects itself so every hop is
+  checked and pinned before it connects (303, and 301/302 after a POST, become a GET;
+  `Authorization` and cookies are not sent once the chain leaves the original origin).
+  The connected-address check stays as a second layer. pushinbr/pam-crawl-browser
+  0.1.6 applies the same options to every request of a rendered page.
+- Webhook deliveries are pinned to the checked address of the webhook host.
+
 ## [0.1.5] - 2026-12-09
 
 ### Security

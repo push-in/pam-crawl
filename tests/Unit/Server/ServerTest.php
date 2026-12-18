@@ -264,11 +264,11 @@ final class ServerTest extends TestCase
 
     public function testGuardReachesEveryRequestOfARenderedPage(): void
     {
-        $crawler = (new UrlGuard())->protect(Crawl::url('https://example.com/'));
+        $crawler = (new UrlGuard(resolver: static fn (string $host): array => ['93.184.215.14']))->protect(Crawl::url('https://example.com/'));
         $guard = $crawler->options()->urlGuard;
         self::assertInstanceOf(\Closure::class, $guard);
         self::assertArrayHasKey(CURLOPT_PREREQFUNCTION, $crawler->options()->curlOptions);
-        self::assertSame('https://example.com/a.png', $guard('https://example.com/a.png'));
+        self::assertStringEndsWith('example.com:443:93.184.215.14', $guard('https://example.com/a.png')[CURLOPT_RESOLVE][0]);
         foreach (['http://127.0.0.1:8080/', 'http://169.254.169.254/latest/meta-data/', 'http://intranet.local/', 'raw:<p>x</p>', 'file:///etc/passwd'] as $refused) {
             try {
                 $guard($refused);
