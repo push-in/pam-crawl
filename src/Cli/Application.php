@@ -362,6 +362,7 @@ final class Application
         $workers = (int) $a->int('workers');
         $host = getenv('CRAWL_HOST') ?: '127.0.0.1';
         $port = (int) (getenv('CRAWL_PORT') ?: 11235);
+        Bootstrap::assertTokenForBind($host);
         if (!Bootstrap::onPam()) {
             // plain PHP: the built-in web server with server.php as router (development use)
             fwrite(STDERR, "pam-crawl on plain PHP: http://{$host}:{$port} (php -S, single process; use PAM or PHP-FPM in production)\n");

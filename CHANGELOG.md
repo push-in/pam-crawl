@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- The HTTP server could be driven by any web page open in the browser of the
+  person running it. It checked neither `Host` nor `Origin` and parsed a
+  `text/plain` body as JSON, so a page could start crawl, LLM and
+  `execute_js` jobs and call the MCP tools (CSRF), and read the answers after
+  DNS rebinding. Now, before routing:
+  - `Host` must be a loopback name (`localhost`, `127.0.0.1`, `[::1]`, any
+    port) or a name in the new `CRAWL_ALLOWED_HOSTS` (`*` allows any);
+  - a request with `Origin` passes only from the server's own origin (the
+    `/playground` and `/dashboard` pages) or from the new
+    `CRAWL_ALLOWED_ORIGINS`;
+  - `Sec-Fetch-Site: cross-site` or `same-site` without `Origin` (a link or an
+    `<img>` pointing at `/llm/...`) is refused, except on the static pages and
+    `/health`;
+  - a request body must be `application/json` (or `+json`), otherwise `415`;
+    a form or multipart `Content-Type` is refused even though the runtime
+    parses those bodies itself.
+  Requests without `Origin` (curl, SDKs, MCP clients) work as before, and a
+  request with the configured `Authorization: Bearer` token skips the `Host`,
+  `Origin` and `Sec-Fetch-Site` checks, so a server exposed with
+  `--host 0.0.0.0 --token …` keeps answering by LAN address or DNS name. The
+  server also refuses to listen on a non-loopback address without
+  `CRAWL_API_TOKEN`, unless `CRAWL_ALLOW_NO_TOKEN=1`. `docker-compose.yml`
+  sets that, because it publishes the port on the host's `127.0.0.1` only.
+  Without a token, behind a reverse proxy or when another container calls the
+  server by name, add that name to `CRAWL_ALLOWED_HOSTS`.
+
 ## [0.1.6] - 2026-12-18
 
 ### Security
