@@ -12,6 +12,7 @@ use Pam\Crawl\Crawl;
 use Pam\Crawl\Mcp\Server as McpServer;
 use Pam\Crawl\Server\App;
 use Pam\Crawl\Server\Busy;
+use Pam\Crawl\Server\BrowserGuard;
 use Pam\Crawl\Server\HttpRequest;
 use Pam\Crawl\Server\JobStore;
 use Pam\Crawl\Server\Jobs;
@@ -57,7 +58,7 @@ final class ServerTest extends TestCase
         };
         $jobs = $this->jobs = new Jobs($store, $service, $this->metrics, $launcher);
         $service->observer = $this->metrics->page(...);
-        return new App($service, $jobs, $this->metrics, $token, new McpServer($service));
+        return new App($service, $jobs, $this->metrics, $token, new McpServer($service), browser: new BrowserGuard(['api.test']));
     }
 
     public function testHealthAndIndexAndSchema(): void
@@ -116,7 +117,7 @@ final class ServerTest extends TestCase
     #[DataProvider('badRequests')]
     public function testRequestValidation(string $path, string $body, int $status, string $message): void
     {
-        $reply = $this->app->handle(new HttpRequest('POST', $path, body: $body));
+        $reply = $this->app->handle(new HttpRequest('POST', $path, headers: ['content-type' => 'application/json'], body: $body));
         self::assertSame($status, $reply->status, $reply->contents());
         self::assertFalse($reply->data()['success']);
         self::assertStringContainsStringIgnoringCase($message, $reply->data()['error']);

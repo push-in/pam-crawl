@@ -66,6 +66,8 @@ final class App
         private readonly Docs $docs = new Docs(),
         /** queues of the legacy HTTP+SSE MCP transport (null = /mcp/sse disabled) */
         private readonly ?McpSessions $sessions = null,
+        /** Host / Origin / fetch-metadata / JSON body checks against browser-driven requests */
+        private readonly BrowserGuard $browser = new BrowserGuard(),
     ) {
         $this->started = microtime(true);
     }
@@ -74,8 +76,11 @@ final class App
     {
         $start = microtime(true);
         [$route, $params, $allowed] = $this->match($r->method, $r->path);
+        $refused = $this->browser->checkSource($r)
+            ?? ($route !== null && !in_array($route, self::PUBLIC, true) ? $this->browser->checkSite($r) : null);
         try {
             $reply = match (true) {
+                $refused !== null => $refused,
                 $route === null && $allowed !== [] => (static function () use ($allowed): HttpReply {
                     $reply = HttpReply::error(405, 'Method not allowed.');
                     $reply->headers['allow'] = implode(', ', $allowed);
@@ -84,6 +89,7 @@ final class App
                 $route === null => HttpReply::error(404, 'Not found.'),
                 !$this->authorized($r, $route) => $this->unauthorized(),
                 strlen($r->body) > $this->service->limits->maxBodyBytes => HttpReply::error(413, 'Request body too large.'),
+                ($unsupported = $this->browser->checkBody($r)) !== null => $unsupported,
                 default => $this->{$route}($r, $params),
             };
         } catch (\JsonException $e) {

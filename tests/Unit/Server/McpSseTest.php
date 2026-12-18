@@ -20,6 +20,8 @@ use PHPUnit\Framework\TestCase;
 /** Legacy MCP HTTP+SSE transport: stream + POST /mcp/messages through file-backed queues. */
 final class McpSseTest extends TestCase
 {
+    private const array JSON = ['content-type' => 'application/json'];
+
     private string $dir;
 
     protected function setUp(): void
@@ -69,8 +71,8 @@ final class McpSseTest extends TestCase
         $post = $other->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => $id], ['content-type' => 'application/json'],
             '{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}'));
         self::assertSame(202, $post->status);
-        self::assertSame(202, $other->handle(new HttpRequest('POST', '/mcp/messages', ['session_id' => $id], [], '{"jsonrpc":"2.0","method":"notifications/initialized"}'))->status);
-        self::assertSame(202, $other->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => $id], [], '{"jsonrpc":"2.0","id":8,"method":"tools/list"}'))->status);
+        self::assertSame(202, $other->handle(new HttpRequest('POST', '/mcp/messages', ['session_id' => $id], self::JSON, '{"jsonrpc":"2.0","method":"notifications/initialized"}'))->status);
+        self::assertSame(202, $other->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => $id], self::JSON, '{"jsonrpc":"2.0","id":8,"method":"tools/list"}'))->status);
 
         $stream->next();
         $event = (string) $stream->current();
@@ -89,14 +91,14 @@ final class McpSseTest extends TestCase
         unset($stream, $reply);
         gc_collect_cycles();
         self::assertFalse($sessions->exists($id));
-        self::assertSame(404, $other->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => $id], [], '{"jsonrpc":"2.0","id":9,"method":"ping"}'))->status);
+        self::assertSame(404, $other->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => $id], self::JSON, '{"jsonrpc":"2.0","id":9,"method":"ping"}'))->status);
     }
 
     public function testUnknownSessionWsAndAuth(): void
     {
         $app = $this->app(new McpSessions($this->dir . '/mcp'), 'secret');
         self::assertSame(401, $app->handle(new HttpRequest('GET', '/mcp/sse'))->status);
-        $auth = ['authorization' => 'Bearer secret'];
+        $auth = ['authorization' => 'Bearer secret'] + self::JSON;
         self::assertSame(404, $app->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => str_repeat('a', 32)], $auth, '{}'))->status);
         self::assertSame(404, $app->handle(new HttpRequest('POST', '/mcp/messages/', ['session_id' => '../etc'], $auth, '{}'))->status);
         $ws = $app->handle(new HttpRequest('GET', '/mcp/ws', [], $auth));
