@@ -44,7 +44,9 @@ and `/dashboard` stay public and carry no data); private, loopback, link-local a
 address it checked (`CURLOPT_RESOLVE`), so a name that points inside never gets a TCP
 connection and a DNS answer that changes after the check is never used. Redirects are
 followed by the crawler, one checked hop at a time; deep-crawl links, robots.txt, the
-`/seed` checks (`extract_head`, `live_check`) and webhooks go through the same check. The
+`/seed` checks (`extract_head`, `live_check`, their redirect hops included), the `<head>`
+peeks of `SeoFilter` and `ContentRelevanceFilter` in a guarded crawl, and webhooks go
+through the same check. The
 connected peer IP is also re-checked on every transfer, as a second layer. With a proxy
 (`proxy` in the crawler config), the proxy resolves the destination, so the guard checks
 the URL and the proxy's address, not the destination's. The browser endpoints apply

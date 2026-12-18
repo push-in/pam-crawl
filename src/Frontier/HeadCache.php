@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pam\Crawl\Frontier;
 
+use Pam\Crawl\Options;
 use Pam\Crawl\Seed\Head;
 use Pam\Crawl\Seed\HeadFetcher;
 use Pam\Crawl\Seed\Probe;
@@ -14,6 +15,10 @@ use Pam\Crawl\Seed\Probe;
  * costs one blocking head peek (default 3 s timeout, ~0.1-0.5 s typical); call
  * `prefetch()` with a batch of URLs first to fetch them concurrently instead.
  * Failures are cached too, so an unreachable URL is only tried once.
+ *
+ * `shared()` uses a plain fetcher with no URL guard. A crawl binds the filters it
+ * runs to `forOptions()` instead (see NetworkFilter), so the head peeks of a
+ * guarded crawl go through its guard.
  */
 final class HeadCache
 {
@@ -26,6 +31,12 @@ final class HeadCache
     public function __construct(private readonly int $capacity = 2048, ?HeadFetcher $http = null)
     {
         $this->http = $http ?? new HeadFetcher(concurrency: 10, hitsPerSecond: null, timeout: 3.0, connectTimeout: 3.0, perHost: 6);
+    }
+
+    /** A cache whose peeks use the crawl's transport: URL guard (pinned, redirects checked per hop), curl options, proxies. */
+    public static function forOptions(Options $options, int $capacity = 2048): self
+    {
+        return new self($capacity, HeadFetcher::fromOptions($options, concurrency: 10, timeout: 3.0));
     }
 
     public static function shared(): self

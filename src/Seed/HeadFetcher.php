@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pam\Crawl\Seed;
 
+use Pam\Crawl\Fetch\Redirect;
 use Pam\Crawl\Options;
 
 /**
@@ -15,6 +16,10 @@ use Pam\Crawl\Options;
  *
  * Input is pulled lazily; at most `concurrency` transfers are in flight and each
  * holds at most `maxBytes`, so memory stays flat for any number of URLs.
+ *
+ * With a URL guard and no proxy, redirects are followed here instead of by curl:
+ * every hop goes through the guard (and its pin) before it connects, and the
+ * probe's Authorization/Cookie headers stop once the chain leaves the origin.
  */
 final class HeadFetcher
 {
@@ -98,7 +103,7 @@ final class HeadFetcher
 
         $iterator = $items instanceof \Iterator ? $items : (is_array($items) ? new \ArrayIterator($items) : new \IteratorIterator($items));
         $iterator->rewind();
-        /** @var array<int, array{Probe, \CurlHandle, ProbeBuffer, float}> $active */
+        /** @var array<int, array{Probe, \CurlHandle, ProbeBuffer, float, Probe, int}> $active entry probe, transfer, sink, start, current hop, hops so far */
         $active = [];
         $proxy = 0;
         try {
@@ -117,20 +122,16 @@ final class HeadFetcher
                         yield new Probed($probe, $probe->url, 0, error: 'unsupported URL', errno: CURLE_URL_MALFORMAT);
                         continue;
                     }
-                    $pin = [];
-                    if ($this->urlGuard !== null) {
-                        try {
-                            $pin = ($this->urlGuard)($probe->url);
-                        } catch (\InvalidArgumentException $e) {
-                            yield new Probed($probe, $probe->url, 0, error: 'blocked by URL guard: ' . $e->getMessage(), errno: CURLE_COULDNT_CONNECT);
-                            continue;
-                        }
+                    $pin = $this->pin($probe->url);
+                    if (is_string($pin)) {
+                        yield new Probed($probe, $probe->url, 0, error: $pin, errno: CURLE_COULDNT_CONNECT);
+                        continue;
                     }
                     $this->reserve();
                     $buffer = new ProbeBuffer($probe);
-                    $handle = $this->handle($probe, $buffer, $proxy++, is_array($pin) ? $pin : []);
+                    $handle = $this->handle($probe, $buffer, $proxy++, $pin);
                     curl_multi_add_handle($multi, $handle);
-                    $active[spl_object_id($handle)] = [$probe, $handle, $buffer, microtime(true)];
+                    $active[spl_object_id($handle)] = [$probe, $handle, $buffer, microtime(true), $probe, 0];
                 }
 
                 if ($active === []) {
@@ -153,10 +154,19 @@ final class HeadFetcher
                     if (!isset($active[$id])) {
                         continue;
                     }
-                    [$probe, , $buffer, $started] = $active[$id];
+                    [$probe, , $buffer, $started, $hop, $redirects] = $active[$id];
                     unset($active[$id]);
                     curl_multi_remove_handle($multi, $handle);
-                    yield $this->result($probe, $handle, $buffer, (int) $info['result'], $started);
+                    $next = $this->follow($probe, $hop, $handle, $buffer, (int) $info['result'], $redirects, $started);
+                    if (is_array($next)) {
+                        [$hop, $pin] = $next;
+                        $buffer = new ProbeBuffer($hop);
+                        $handle = $this->handle($hop, $buffer, $proxy++, $pin);
+                        curl_multi_add_handle($multi, $handle);
+                        $active[spl_object_id($handle)] = [$probe, $handle, $buffer, $started, $hop, $redirects + 1];
+                        continue;
+                    }
+                    yield $next ?? $this->result($probe, $handle, $buffer, (int) $info['result'], $started);
                 }
                 if (!$finished) {
                     $wait = $iterator->valid() && count($active) < $this->concurrency ? max(0.001, $this->pace()) : 0.25;
@@ -171,6 +181,64 @@ final class HeadFetcher
                 $this->running = false;
             }
         }
+    }
+
+    /** Without a proxy the guard sees every hop; with one, the proxy resolves the destination. */
+    private function guarded(): bool
+    {
+        return $this->urlGuard !== null && $this->proxies === [];
+    }
+
+    /**
+     * The guard's curl options for a URL (CURLOPT_RESOLVE pin), or the reason it refuses it.
+     * @return array<int, mixed>|string
+     */
+    private function pin(string $url): array|string
+    {
+        if ($this->urlGuard === null) {
+            return [];
+        }
+        try {
+            $pin = ($this->urlGuard)($url);
+        } catch (\InvalidArgumentException $e) {
+            return 'blocked by URL guard: ' . $e->getMessage();
+        }
+        return is_array($pin) ? $pin : [];
+    }
+
+    /**
+     * Next hop of a guarded redirect chain, checked and pinned before it connects; a Probed when
+     * the chain ends in an error; null when the transfer is the answer.
+     * @return array{Probe, array<int, mixed>}|Probed|null
+     */
+    private function follow(Probe $probe, Probe $hop, \CurlHandle $handle, ProbeBuffer $buffer, int $code, int $redirects, float $started): array|Probed|null
+    {
+        $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+        $location = $buffer->headers['location'][0] ?? null;
+        if (!$this->guarded() || !$probe->follow || $probe->connectOnly || $location === null || !Redirect::is($status)
+            || !($code === CURLE_OK || ($code === CURLE_WRITE_ERROR && $buffer->stopped))) {
+            return null;
+        }
+        $fail = static fn (string $url, string $error, int $errno): Probed => new Probed(
+            $probe, $url, $status, $buffer->headers, '', $error, $errno, microtime(true) - $started, false, (string) curl_getinfo($handle, CURLINFO_PRIMARY_IP),
+        );
+        if ($redirects >= $probe->maxRedirects) {
+            return $fail($hop->url, 'Number of redirects hit maximum amount', CURLE_TOO_MANY_REDIRECTS);
+        }
+        $url = Redirect::target($hop->url, $location);
+        if ($url === null) {
+            return $fail($hop->url, 'invalid redirect location', CURLE_URL_MALFORMAT);
+        }
+        $pin = $this->pin($url);
+        if (is_string($pin)) {
+            return $fail($url, $pin, CURLE_COULDNT_CONNECT);
+        }
+        $next = $hop->with([
+            'url' => $url,
+            'method' => Redirect::becomesGet($status, $hop->method) ? 'GET' : $hop->method,
+            'headers' => Redirect::crossesOrigin($hop->url, $url) ? Redirect::withoutCredentials($hop->headers) : $hop->headers,
+        ]);
+        return [$next, $pin];
     }
 
     private static function createMulti(): \CurlMultiHandle
@@ -206,7 +274,7 @@ final class HeadFetcher
         }
         $handle = curl_init();
         $options = [
-            CURLOPT_FOLLOWLOCATION => $probe->follow,
+            CURLOPT_FOLLOWLOCATION => $probe->follow && !$this->guarded(),
             CURLOPT_MAXREDIRS => $probe->maxRedirects,
             CURLOPT_CONNECTTIMEOUT_MS => (int) (min($this->connectTimeout, $timeout) * 1000),
             CURLOPT_TIMEOUT_MS => (int) ($timeout * 1000),
@@ -239,9 +307,13 @@ final class HeadFetcher
         if ($this->proxies !== []) {
             $options[CURLOPT_PROXY] = $this->proxies[$cursor % count($this->proxies)];
         }
-        // the guard's options go last: nothing above may replace its address checks; a redirect
-        // hop is not pinned, the guard's CURLOPT_PREREQFUNCTION refuses it before any byte is sent
-        curl_setopt_array($handle, array_replace($options, $this->curlOptions, $pin));
+        // the guard's options go last: nothing above may replace its address checks; with the
+        // guard, run() follows redirects itself so each hop is checked and pinned before it connects
+        $options = array_replace($options, $this->curlOptions, $pin);
+        if ($this->guarded()) {
+            $options[CURLOPT_FOLLOWLOCATION] = false;
+        }
+        curl_setopt_array($handle, $options);
         return $handle;
     }
 

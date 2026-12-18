@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pam\Crawl\Frontier;
 
 use Pam\Crawl\Html\Url;
+use Pam\Crawl\Options;
 use Pam\Crawl\Seed\Head;
 
 /**
@@ -18,7 +19,7 @@ use Pam\Crawl\Seed\Head;
  * reads a meta tag that never exists, so it always scored 0.5) and is compared
  * after normalization; "noindex" is matched case-insensitively.
  */
-final class SeoFilter implements UrlFilter
+final class SeoFilter implements NetworkFilter
 {
     public const array DEFAULT_WEIGHTS = [
         'title_length' => 0.15,
@@ -31,7 +32,9 @@ final class SeoFilter implements UrlFilter
     ];
 
     private readonly ?string $keywordRegex;
-    private readonly HeadCache $heads;
+    private HeadCache $heads;
+    /** a HeadCache passed in (or bound to a crawl) is kept as is */
+    private bool $ownHeads;
 
     /**
      * @param list<string> $keywords
@@ -46,6 +49,7 @@ final class SeoFilter implements UrlFilter
         $keywords = array_values(array_filter($keywords, static fn (string $k): bool => $k !== ''));
         $this->keywordRegex = $keywords === [] ? null
             : '/\b(' . implode('|', array_map(static fn (string $k): string => preg_quote($k, '/'), $keywords)) . ')\b/iu';
+        $this->ownHeads = $heads !== null;
         $this->heads = $heads ?? HeadCache::shared();
     }
 
@@ -53,6 +57,17 @@ final class SeoFilter implements UrlFilter
     {
         $head = $this->heads->get($c->url);
         return $head !== null && $this->score($c->url, $head) >= $this->threshold;
+    }
+
+    public function forCrawl(Options $options): UrlFilter
+    {
+        if ($this->ownHeads) {
+            return $this;
+        }
+        $bound = clone $this;
+        $bound->heads = HeadCache::forOptions($options);
+        $bound->ownHeads = true;
+        return $bound;
     }
 
     /** @param iterable<string> $urls fetch heads concurrently before filtering */

@@ -14,6 +14,7 @@ use Pam\Crawl\Fetch\Request;
 use Pam\Crawl\Fetch\Source;
 use Pam\Crawl\Frontier\Filter;
 use Pam\Crawl\Frontier\Frontier;
+use Pam\Crawl\Frontier\NetworkFilter;
 use Pam\Crawl\Frontier\Plan;
 use Pam\Crawl\Frontier\Scope;
 use Pam\Crawl\Frontier\Scorer;
@@ -37,6 +38,8 @@ final class Crawler implements \IteratorAggregate
     private static array $caches = [];
     private int $workers = 1;
     private ?Renderer $renderer = null;
+    /** set on the copy stream() runs once its NetworkFilters are bound to this crawl's transport */
+    private bool $networkBound = false;
     /** Factory class looked up when rendering is requested without an explicit renderer. */
     private static ?Renderer $sessionRenderer = null;
     private static string $defaultRenderer = 'Pam\\Crawl\\Browser\\BrowserRenderer';
@@ -600,6 +603,14 @@ final class Crawler implements \IteratorAggregate
     /** @return \Generator<int, Page> pages as they complete (not in input order) */
     public function stream(): \Generator
     {
+        if (!$this->networkBound) {
+            $bound = $this->withNetworkFilters();
+            $bound->networkBound = true;
+            if ($bound !== $this) {
+                yield from $bound->stream();
+                return;
+            }
+        }
         $cache = $this->cache ?? $this->openCache();
         $fetcher = new Fetcher($this->options, $cache);
         $frontier = null;
@@ -895,6 +906,22 @@ final class Crawler implements \IteratorAggregate
     {
         $plan = ($this->plan ?? new Plan(filters: Crawl::defaultFilters()))->with($changes);
         return $this->carry(new self($this->seeds, $this->options, $plan, $this->cache, $this->hooks, $this->fallback, $this->blockedRetries, $this->rules));
+    }
+
+    /**
+     * Filters that fetch candidates themselves (NetworkFilter) bound to this crawl's transport, so
+     * their requests go through its URL guard; $this when there is nothing to bind.
+     */
+    private function withNetworkFilters(): self
+    {
+        $bind = fn (UrlFilter $filter): UrlFilter => $filter instanceof NetworkFilter ? $filter->forCrawl($this->options) : $filter;
+        $filters = $this->plan === null ? [] : array_map($bind, $this->plan->filters);
+        $rules = array_map(static fn (array $rule): array => [$bind($rule[0]), $rule[1]], $this->rules);
+        if (($this->plan === null || $filters === $this->plan->filters) && $rules === $this->rules) {
+            return $this;
+        }
+        $plan = $this->plan?->with(['filters' => $filters]);
+        return $this->carry(new self($this->seeds, $this->options, $plan, $this->cache, $this->hooks, $this->fallback, $this->blockedRetries, $rules));
     }
 
     private function addFilter(UrlFilter $filter): self

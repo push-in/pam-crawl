@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pam\Crawl\Frontier;
 
+use Pam\Crawl\Options;
 use Pam\Crawl\Seed\Head;
 use Pam\Crawl\Text\Tokenizer;
 
@@ -18,11 +19,13 @@ use Pam\Crawl\Text\Tokenizer;
  * stop-word filtered (crawl4ai splits on whitespace), and the repeated title is
  * space-separated (crawl4ai glued the copies together).
  */
-final class ContentRelevanceFilter implements UrlFilter
+final class ContentRelevanceFilter implements NetworkFilter
 {
     /** @var list<string> */
     private readonly array $terms;
-    private readonly HeadCache $heads;
+    private HeadCache $heads;
+    /** a HeadCache passed in (or bound to a crawl) is kept as is */
+    private bool $ownHeads;
 
     /** @param string|list<string> $query */
     public function __construct(
@@ -34,6 +37,7 @@ final class ContentRelevanceFilter implements UrlFilter
         ?HeadCache $heads = null,
     ) {
         $this->terms = array_values(array_unique(Tokenizer::tokens(is_array($query) ? implode(' ', $query) : $query)));
+        $this->ownHeads = $heads !== null;
         $this->heads = $heads ?? HeadCache::shared();
     }
 
@@ -41,6 +45,17 @@ final class ContentRelevanceFilter implements UrlFilter
     {
         $head = $this->heads->get($c->url);
         return $head !== null && $this->score($head) >= $this->threshold;
+    }
+
+    public function forCrawl(Options $options): UrlFilter
+    {
+        if ($this->ownHeads) {
+            return $this;
+        }
+        $bound = clone $this;
+        $bound->heads = HeadCache::forOptions($options);
+        $bound->ownHeads = true;
+        return $bound;
     }
 
     /** @param iterable<string> $urls fetch heads concurrently before filtering */

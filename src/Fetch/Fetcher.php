@@ -7,7 +7,6 @@ namespace Pam\Crawl\Fetch;
 use Pam\Crawl\Cache\Cache;
 use Pam\Crawl\Cache\CacheMode;
 use Pam\Crawl\Cache\CachedEntry;
-use Pam\Crawl\Html\Url;
 use Pam\Crawl\Options;
 
 /**
@@ -21,7 +20,6 @@ use Pam\Crawl\Options;
 final class Fetcher
 {
     private const array RETRY_STATUS = [408, 425, 429, 500, 502, 503, 504];
-    private const array REDIRECT_STATUS = [301, 302, 303, 307, 308];
 
     /** @var \CurlMultiHandle|null kept across runs so a PAM worker reuses warm connections */
     private static ?\CurlMultiHandle $sharedMulti = null;
@@ -487,7 +485,7 @@ final class Fetcher
     /** @internal */
     public static function isRedirect(int $status): bool
     {
-        return in_array($status, self::REDIRECT_STATUS, true);
+        return Redirect::is($status);
     }
 
     /**
@@ -497,23 +495,19 @@ final class Fetcher
      */
     private function redirect(Request $request, int $status, string $location, int $redirects, float $elapsed): ?Request
     {
-        $url = Url::resolve($request->url, trim($location));
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-        if (($scheme !== 'http' && $scheme !== 'https') || (string) parse_url($url, PHP_URL_HOST) === '') {
+        $url = Redirect::target($request->url, $location);
+        if ($url === null) {
             return null;
         }
         $method = $request->method;
         $body = $request->body;
         $headers = $request->headers;
-        if (($status === 303 && $method !== 'HEAD') || (in_array($status, [301, 302], true) && $method === 'POST')) {
+        if (Redirect::becomesGet($status, $method)) {
             $method = 'GET';
             $body = null;
             $headers = array_filter($headers, static fn (string $name): bool => !in_array(strtolower($name), ['content-type', 'content-length'], true), ARRAY_FILTER_USE_KEY);
         }
-        $crossOrigin = ($request->meta['crossOrigin'] ?? false) === true
-            || strtolower((string) parse_url($url, PHP_URL_HOST)) !== $request->host()
-            || $scheme !== strtolower((string) parse_url($request->url, PHP_URL_SCHEME))
-            || (int) (parse_url($url, PHP_URL_PORT) ?? 0) !== (int) (parse_url($request->url, PHP_URL_PORT) ?? 0);
+        $crossOrigin = ($request->meta['crossOrigin'] ?? false) === true || Redirect::crossesOrigin($request->url, $url);
         $meta = $request->meta;
         unset($meta['cached']);
         $meta = ['origin' => $meta['origin'] ?? $request, 'redirects' => $redirects, 'elapsed' => $elapsed, 'crossOrigin' => $crossOrigin] + $meta;

@@ -11,6 +11,15 @@ if ($path === '/redirect') {
     echo '<html><body>moved</body></html>';
     return true;
 }
+if ($path === '/links') {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<html><head><title>links</title></head><body>';
+    foreach ((array) ($_GET['to'] ?? []) as $to) {
+        echo '<a href="', htmlspecialchars((string) $to), '">link</a> ';
+    }
+    echo '</body></html>';
+    return true;
+}
 header('Content-Type: text/html; charset=utf-8');
 echo '<html><head><title>page</title></head><body>', htmlspecialchars(json_encode([
     'host' => $_SERVER['HTTP_HOST'] ?? '',
