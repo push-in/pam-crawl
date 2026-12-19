@@ -10,8 +10,13 @@ use Pam\Crawl\Fetch\Fetcher;
 use Pam\Crawl\Fetch\IterableSource;
 use Pam\Crawl\Fetch\Request;
 use Pam\Crawl\Fetch\Response;
+use Pam\Crawl\Frontier\ContentRelevanceFilter;
+use Pam\Crawl\Frontier\HeadCache;
+use Pam\Crawl\Frontier\Scope;
+use Pam\Crawl\Frontier\SeoFilter;
 use Pam\Crawl\Options;
 use Pam\Crawl\Seed\HeadFetcher;
+use Pam\Crawl\Seed\Probe;
 use Pam\Crawl\Seed\UrlSeeder;
 use Pam\Crawl\Server\JobStore;
 use Pam\Crawl\Server\Jobs;
@@ -216,6 +221,162 @@ final class GuardPinningTest extends TestCase
         // a Location to another scheme is not followed
         $ftp = self::fetch($post, [$public . '/redirect?to=' . rawurlencode('ftp://public.test/x')])[0];
         self::assertSame('invalid redirect location', $ftp->error);
+    }
+
+    public function testHeadFetcherChecksEveryRedirectHop(): void
+    {
+        // /seed (live_check, extract_head) and the head-based filters probe through HeadFetcher:
+        // with the guard, curl no longer follows a redirect into the network (push-in/pam-team#880)
+        $server = $this->serve();
+        [$listener, $internal] = self::listener();
+        $guard = self::standIn($server);
+        $public = 'http://public.test:' . $server;
+        $other = 'http://other.test:' . $server;
+        $inside = 'http://127.0.0.1:' . $internal . '/secret'; // reachable unless something refuses it
+        $fetcher = new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard, curlOptions: [CURLOPT_FOLLOWLOCATION => true]);
+        $auth = ['authorization' => 'Bearer t'];
+
+        $refused = $fetcher->one(new Probe($public . '/redirect?to=' . rawurlencode($inside), headers: $auth));
+        self::assertSame('blocked by URL guard: Host 127.0.0.1 resolves to a private or reserved address.', $refused->error);
+        self::assertSame($inside, $refused->url);
+        self::assertSame(302, $refused->status);
+        self::assertFalse($refused->ok());
+        $check = $fetcher->one(Probe::check($public . '/redirect?to=' . rawurlencode($inside)));
+        self::assertNotNull($check->error);
+        self::assertSame(0, self::connections($listener), 'a HeadFetcher redirect hop reached the internal port');
+
+        // another public host: followed, pinned, Authorization left behind
+        $moved = $fetcher->one(new Probe($public . '/redirect?to=' . rawurlencode($other . '/page'), headers: $auth));
+        self::assertNull($moved->error);
+        self::assertSame(200, $moved->status);
+        self::assertSame($other . '/page', $moved->url);
+        self::assertSame($public . '/redirect?to=' . rawurlencode($other . '/page'), $moved->probe->url, 'the result answers the probe that started the chain');
+        self::assertStringContainsString('&quot;host&quot;:&quot;other.test:' . $server . '&quot;', $moved->body);
+        self::assertStringContainsString('&quot;authorization&quot;:false', $moved->body);
+        // same origin keeps it; a head peek through a redirect still stops at </head>
+        $same = $fetcher->one(new Probe($public . '/redirect?to=' . rawurlencode('/page'), headers: $auth));
+        self::assertStringContainsString('&quot;authorization&quot;:true', $same->body);
+        $head = $fetcher->one(Probe::head($public . '/redirect?to=' . rawurlencode('/page')));
+        self::assertSame(200, $head->status);
+        self::assertStringEndsWith('</head>', $head->body);
+
+        // not following, hop limit, and a Location curl would not follow
+        self::assertSame(302, $fetcher->one(Probe::check($public . '/redirect', follow: false))->status);
+        $twice = $public . '/redirect?to=' . rawurlencode('/redirect?to=' . rawurlencode('/page'));
+        self::assertSame('Number of redirects hit maximum amount', $fetcher->one(new Probe($twice, maxRedirects: 1))->error);
+        self::assertSame(200, $fetcher->one(new Probe($twice, maxRedirects: 2))->status);
+        self::assertSame('invalid redirect location', $fetcher->one(new Probe($public . '/redirect?to=' . rawurlencode('ftp://public.test/x')))->error);
+
+        // HEAD stays HEAD through a 303 (curl does the same)
+        self::assertSame(200, $fetcher->one(Probe::check($public . '/redirect?status=303'))->status);
+    }
+
+    public function testHeadFetcherLeavesCurlOptionCredentialsInTheFirstOrigin(): void
+    {
+        // with the guard, HeadFetcher follows hops itself and sets curlOptions again on each: the
+        // CrossOrigin rule Fetcher applies (push-in/pam-team#888) holds there too (#880). Both
+        // engines keep it for the rest of a chain that came back to the first origin
+        $server = $this->serve();
+        $guard = self::standIn($server);
+        $public = 'http://public.test:' . $server;
+        $other = 'http://other.test:' . $server;
+        $cross = $public . '/redirect?to=' . rawurlencode($other . '/page');
+        $same = $public . '/redirect?to=' . rawurlencode('/page');
+        $back = $public . '/redirect?to=' . rawurlencode($other . '/redirect?to=' . rawurlencode($public . '/page'));
+        $credentials = [
+            'USERPWD' => [CURLOPT_USERPWD => 'user:s3cret'],
+            'USERNAME/PASSWORD' => [CURLOPT_USERNAME => 'user', CURLOPT_PASSWORD => 's3cret'],
+            'XOAUTH2_BEARER' => [CURLOPT_HTTPAUTH => CURLAUTH_BEARER, CURLOPT_XOAUTH2_BEARER => 'tok123'],
+            'HTTPHEADER' => [CURLOPT_HTTPHEADER => ['X-Kept: 1', 'Authorization: Bearer tok123', 'Cookie: sid=1']],
+            'COOKIE' => [CURLOPT_COOKIE => 'sid=1'],
+        ];
+        foreach ($credentials as $name => $curlOptions) {
+            $field = $name === 'COOKIE' ? 'cookie' : 'authorization';
+            $heads = new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard, curlOptions: $curlOptions);
+            $body = static fn (string $url): string => $heads->one(Probe::get($url))->body;
+            self::assertStringContainsString('&quot;' . $field . '&quot;:true', $body($public . '/page'), $name . ': sent to the first origin');
+            self::assertStringContainsString('&quot;' . $field . '&quot;:true', $body($same), $name . ': kept on a same-origin hop');
+            $moved = $body($cross);
+            self::assertStringContainsString('&quot;host&quot;:&quot;other.test:' . $server . '&quot;', $moved, $name);
+            self::assertStringContainsString('&quot;authorization&quot;:false', $moved, $name . ': reached the other host');
+            self::assertStringContainsString('&quot;cookie&quot;:false', $moved, $name . ': reached the other host');
+            $returned = $body($back);
+            self::assertStringContainsString('&quot;host&quot;:&quot;public.test:' . $server . '&quot;', $returned, $name);
+            self::assertStringContainsString('&quot;' . $field . '&quot;:false', $returned, $name . ': came back after the chain left the first origin');
+            $fetched = self::fetch(new Options(retries: 0, urlGuard: $guard, curlOptions: $curlOptions), [$back])[0]->body;
+            self::assertStringContainsString('&quot;' . $field . '&quot;:false', $fetched, 'Fetcher with ' . $name . ': came back after the chain left the first origin');
+        }
+
+        // CURLOPT_UNRESTRICTED_AUTH keeps them, as for curl
+        $heads = new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard, curlOptions: [CURLOPT_USERPWD => 'user:s3cret', CURLOPT_UNRESTRICTED_AUTH => true]);
+        self::assertStringContainsString('&quot;authorization&quot;:true', $heads->one(Probe::get($cross))->body);
+    }
+
+    public function testRedirectHopsShareTheTimeout(): void
+    {
+        // each hop a guarded engine follows itself got a full timeout: a chain could take
+        // (maxRedirects + 1) times as long as one transfer following it (push-in/pam-team#880)
+        $server = $this->serve();
+        $guard = self::standIn($server);
+        $chain = '/page';
+        for ($i = 0; $i < 3; ++$i) {
+            $chain = '/redirect?sleep=500&to=' . rawurlencode($chain);
+        }
+        $url = 'http://public.test:' . $server . $chain; // 1.5 s of hops, 0.5 s each
+
+        $started = microtime(true);
+        $probed = (new HeadFetcher(timeout: 1.0, connectTimeout: 1.0, urlGuard: $guard))->one(Probe::get($url));
+        self::assertSame(CURLE_OPERATION_TIMEDOUT, $probed->errno, (string) $probed->error);
+        self::assertLessThan(1.4, microtime(true) - $started, 'HeadFetcher hops each got a full timeout');
+        usleep(600_000); // let php -S finish the hop curl gave up on
+
+        $started = microtime(true);
+        $response = self::fetch(new Options(retries: 0, timeout: 1.0, connectTimeout: 1.0, urlGuard: $guard), [$url])[0];
+        self::assertSame('Timeout was reached', $response->error);
+        self::assertLessThan(1.4, microtime(true) - $started, 'Fetcher hops each got a full timeout');
+        usleep(600_000);
+
+        // with time to spare the chain still completes
+        self::assertSame(200, (new HeadFetcher(timeout: 3.0, connectTimeout: 3.0, urlGuard: $guard))->one(Probe::get($url))->status);
+    }
+
+    public function testHeadFiltersInAGuardedCrawlPeekThroughTheGuard(): void
+    {
+        // SeoFilter / ContentRelevanceFilter peek at the <head> of every discovered link: in a
+        // guarded crawl those peeks must go through the guard too (push-in/pam-team#880)
+        $server = $this->serve();
+        [$listener, $internal] = self::listener();
+        $guard = self::standIn($server);
+        $public = 'http://public.test:' . $server;
+        $inside = 'http://127.0.0.1:' . $internal . '/internal-api'; // reachable unless something refuses it
+        $start = $public . '/links?' . http_build_query(['to' => [$inside, $public . '/redirect?to=' . rawurlencode($inside), $public . '/page']]);
+
+        foreach ([new SeoFilter(threshold: 0.0), new ContentRelevanceFilter('page', threshold: 0.0)] as $filter) {
+            $crawl = \Pam\Crawl\Crawl::url($start)->retries(0)->urlGuard($guard)->depth(1)->scope(Scope::Anywhere)->filterUrls($filter);
+            $urls = array_map(static fn ($page): string => $page->url, $crawl->all());
+            self::assertSame(0, self::connections($listener), $filter::class . ': a head peek reached the internal port');
+            self::assertContains($public . '/page', $urls, $filter::class . ': the public link is still peeked and crawled');
+            self::assertNotContains($inside, $urls);
+        }
+        // the filters keep a HeadCache they were given
+        $own = new HeadCache();
+        $filter = new SeoFilter(heads: $own);
+        self::assertSame($filter, $filter->forCrawl(new Options(urlGuard: $guard)));
+        $default = new SeoFilter();
+        self::assertNotSame($default, $bound = $default->forCrawl(new Options(urlGuard: $guard)));
+        self::assertSame($bound, $bound->forCrawl(new Options()), 'a bound filter stays bound');
+    }
+
+    /** A stand-in for UrlGuard::pin(): public.test and other.test are pinned to the test server, anything else is refused. */
+    private static function standIn(int $server): \Closure
+    {
+        return static function (string $url) use ($server): array {
+            $host = (string) parse_url($url, PHP_URL_HOST);
+            if (!in_array($host, ['public.test', 'other.test'], true)) {
+                throw new \InvalidArgumentException("Host {$host} resolves to a private or reserved address.");
+            }
+            return [CURLOPT_RESOLVE => [$host . ':' . $server . ':127.0.0.1']];
+        };
     }
 
     /**

@@ -40,6 +40,29 @@ All notable changes to this project are documented here. The format follows
   leaves the first request's scheme, host and port, those options are dropped, as curl does
   for its own redirects; `CURLOPT_UNRESTRICTED_AUTH` keeps them, as in curl
   (push-in/pam-team#888).
+- Two paths still connected to internal hosts with the URL guard on:
+  - `SeoFilter` and `ContentRelevanceFilter` peeked at the `<head>` of
+    discovered links through `HeadCache::shared()`, which had no guard. In a
+    guarded crawl (`UrlGuard::protect()`), a page could make the crawler GET
+    an internal URL and learn whether the filter accepted it. The crawler now
+    binds these filters (new `Frontier\NetworkFilter`) to its own transport
+    with `HeadCache::forOptions()`: URL guard, curl options, proxies and user
+    agent. A filter built with its own `HeadCache` keeps it, so build that
+    cache with `HeadCache::forOptions()` to share the crawl's guard.
+  - With a guard, `HeadFetcher` (the `/seed` `live_check` and `extract_head`
+    probes, the head filters) let curl follow redirects. The hops were not
+    pinned: the guard's `CURLOPT_PREREQFUNCTION` refused them only after the
+    TCP connection, enough to time an internal port. `HeadFetcher` now follows
+    redirects itself, as `Fetcher` does since 0.1.6. Each hop is checked and
+    pinned before it connects, `Authorization` and `Cookie` stop at an origin
+    change, and `FOLLOWLOCATION` stays off even when `curlOptions` sets it. The
+    redirect rules both engines share now live in `Fetch\Redirect`, and the
+    `curlOptions` credentials stay in the first origin as for `Fetcher`
+    (`CrossOrigin`, push-in/pam-team#888).
+- The hops of a guarded redirect chain each got the full timeout, so one
+  transfer could take `(maxRedirects + 1) × timeout`. In `Fetcher` and
+  `HeadFetcher` they now share it, as one curl transfer following the chain
+  would.
 
 ## [0.1.6] - 2026-12-18
 
