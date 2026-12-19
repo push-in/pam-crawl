@@ -158,6 +158,41 @@ final class GuardPinningTest extends TestCase
         self::assertSame(0, self::connections($listener), 'a redirect hop reached the internal port');
     }
 
+    public function testCredentialsInCurlOptionsStayInTheFirstOrigin(): void
+    {
+        // push-in/pam-team#888: hops followed by hand set curlOptions again; since 0.1.6 a guarded
+        // crawl sent Basic/Bearer credentials and cookies from curlOptions to the redirect target
+        $server = $this->serve();
+        $guard = static fn (string $url): array => [CURLOPT_RESOLVE => [parse_url($url, PHP_URL_HOST) . ':' . $server . ':127.0.0.1']];
+        $public = 'http://public.test:' . $server;
+        $crossHost = $public . '/redirect?to=' . rawurlencode('http://other.test:' . $server . '/page');
+        $samePort = $public . '/redirect?to=' . rawurlencode('/page');
+        $credentials = [
+            'basic' => [CURLOPT_USERPWD => 'user:s3cret'],
+            'username/password' => [CURLOPT_USERNAME => 'user', CURLOPT_PASSWORD => 's3cret'],
+            'header' => [CURLOPT_HTTPHEADER => ['Authorization: Bearer tok123', 'Accept: text/html']],
+            'bearer' => [CURLOPT_HTTPAUTH => CURLAUTH_BEARER, CURLOPT_XOAUTH2_BEARER => 'tok123'],
+        ];
+        foreach ($credentials as $label => $curl) {
+            $options = new Options(retries: 0, urlGuard: $guard, curlOptions: $curl);
+            [$moved, $same] = self::fetch($options, [$crossHost, $samePort]);
+            if ($moved->request->url !== $crossHost) {
+                [$moved, $same] = [$same, $moved];
+            }
+            self::assertSame(200, $moved->status, $label);
+            self::assertStringContainsString('&quot;host&quot;:&quot;other.test:' . $server . '&quot;', $moved->body, $label);
+            self::assertStringContainsString('&quot;authorization&quot;:false', $moved->body, "{$label}: the redirect target got the credential");
+            self::assertStringContainsString('&quot;authorization&quot;:true', $same->body, "{$label}: a hop in the same origin keeps it");
+        }
+
+        $cookie = self::fetch(new Options(retries: 0, urlGuard: $guard, curlOptions: [CURLOPT_COOKIE => 'session=abc']), [$crossHost])[0];
+        self::assertStringContainsString('&quot;cookie&quot;:false', $cookie->body, 'the redirect target got the cookie');
+
+        // CURLOPT_UNRESTRICTED_AUTH asks for them everywhere, as with curl's own redirects
+        $unrestricted = new Options(retries: 0, urlGuard: $guard, curlOptions: [CURLOPT_USERPWD => 'user:s3cret', CURLOPT_UNRESTRICTED_AUTH => true]);
+        self::assertStringContainsString('&quot;authorization&quot;:true', self::fetch($unrestricted, [$crossHost])[0]->body);
+    }
+
     public function testRedirectRulesMatchCurl(): void
     {
         $server = $this->serve();
