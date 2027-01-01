@@ -18,7 +18,7 @@ use Pam\Crawl\Server\Metrics;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Board #882: pages in the user's browser must not drive the server (CSRF, DNS rebinding). */
+/** Pages in the user's browser must not drive the server (CSRF, DNS rebinding). */
 final class BrowserGuardTest extends TestCase
 {
     private const string RAW = 'raw:<html><head><title>Doc</title></head><body><article><p>Paragraph long enough to be kept by the content filter.</p></article></body></html>';
