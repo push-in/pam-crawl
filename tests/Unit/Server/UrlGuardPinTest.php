@@ -8,7 +8,7 @@ use Pam\Crawl\Api\UrlGuard;
 use Pam\Crawl\Crawl;
 use PHPUnit\Framework\TestCase;
 
-/** UrlGuard::pin(): resolve, check every address, pin the transfer (push-in/pam-team#251). */
+/** UrlGuard::pin(): resolve, check every address, pin the transfer. */
 final class UrlGuardPinTest extends TestCase
 {
     private const string PUBLIC_V4 = '93.184.215.14';
