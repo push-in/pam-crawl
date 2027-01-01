@@ -7,7 +7,7 @@ namespace Pam\Crawl\Tests\Unit\Fetch;
 use Pam\Crawl\Fetch\CrossOrigin;
 use PHPUnit\Framework\TestCase;
 
-/** push-in/pam-team#888: what a redirect hop into another origin keeps of the curl options. */
+/** What a redirect hop into another origin keeps of the curl options. */
 final class CrossOriginTest extends TestCase
 {
     public function testCredentialsForTheServerAreDropped(): void

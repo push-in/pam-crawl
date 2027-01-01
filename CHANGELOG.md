@@ -38,8 +38,7 @@ All notable changes to this project are documented here. The format follows
   `CURLOPT_COOKIE`, and `Authorization`, `Cookie` or `Proxy-Authorization` lines of
   `CURLOPT_HTTPHEADER`) reached the redirect target, even on another host. Once the chain
   leaves the first request's scheme, host and port, those options are dropped, as curl does
-  for its own redirects; `CURLOPT_UNRESTRICTED_AUTH` keeps them, as in curl
-  (push-in/pam-team#888).
+  for its own redirects; `CURLOPT_UNRESTRICTED_AUTH` keeps them, as in curl.
 - Two paths still connected to internal hosts with the URL guard on:
   - `SeoFilter` and `ContentRelevanceFilter` peeked at the `<head>` of
     discovered links through `HeadCache::shared()`, which had no guard. In a
@@ -58,7 +57,7 @@ All notable changes to this project are documented here. The format follows
     change, and `FOLLOWLOCATION` stays off even when `curlOptions` sets it. The
     redirect rules both engines share now live in `Fetch\Redirect`, and the
     `curlOptions` credentials stay in the first origin as for `Fetcher`
-    (`CrossOrigin`, push-in/pam-team#888).
+    (`CrossOrigin`).
 - The hops of a guarded redirect chain each got the full timeout, so one
   transfer could take `(maxRedirects + 1) × timeout`. In `Fetcher` and
   `HeadFetcher` they now share it, as one curl transfer following the chain

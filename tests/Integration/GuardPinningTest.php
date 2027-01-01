@@ -24,7 +24,7 @@ use Pam\Crawl\Server\Metrics;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The URL guard on real sockets (push-in/pam-team#251): a name that resolves inside gets no TCP
+ * The URL guard on real sockets: a name that resolves inside gets no TCP
  * connection at all, the transfer connects to the address the guard checked (never to what DNS
  * says later), and every redirect hop is checked before it connects.
  *
@@ -76,7 +76,7 @@ final class GuardPinningTest extends TestCase
     public function testSeedProbesGoThroughTheGuard(): void
     {
         // /seed with extract_head or live_check validates the URLs a sitemap lists through
-        // HeadFetcher: an internal one must be refused before it connects (push-in/pam-team#877)
+        // HeadFetcher: an internal one must be refused before it connects
         [$listener, $port] = self::listener();
         $guard = new UrlGuard(resolver: static fn (string $host): array => $host === 'inside.test' ? ['127.0.0.1'] : []);
         $options = $guard->protect(\Pam\Crawl\Crawl::url('https://example.com/'))->options();
@@ -165,7 +165,7 @@ final class GuardPinningTest extends TestCase
 
     public function testCredentialsInCurlOptionsStayInTheFirstOrigin(): void
     {
-        // push-in/pam-team#888: hops followed by hand set curlOptions again; since 0.1.6 a guarded
+        // Hops followed by hand set curlOptions again; since 0.1.6 a guarded
         // crawl sent Basic/Bearer credentials and cookies from curlOptions to the redirect target
         $server = $this->serve();
         $guard = static fn (string $url): array => [CURLOPT_RESOLVE => [parse_url($url, PHP_URL_HOST) . ':' . $server . ':127.0.0.1']];
@@ -226,7 +226,7 @@ final class GuardPinningTest extends TestCase
     public function testHeadFetcherChecksEveryRedirectHop(): void
     {
         // /seed (live_check, extract_head) and the head-based filters probe through HeadFetcher:
-        // with the guard, curl no longer follows a redirect into the network (push-in/pam-team#880)
+        // with the guard, curl no longer follows a redirect into the network
         $server = $this->serve();
         [$listener, $internal] = self::listener();
         $guard = self::standIn($server);
@@ -274,7 +274,7 @@ final class GuardPinningTest extends TestCase
     public function testHeadFetcherLeavesCurlOptionCredentialsInTheFirstOrigin(): void
     {
         // with the guard, HeadFetcher follows hops itself and sets curlOptions again on each: the
-        // CrossOrigin rule Fetcher applies (push-in/pam-team#888) holds there too (#880). Both
+        // CrossOrigin rule Fetcher applies holds there too. Both
         // engines keep it for the rest of a chain that came back to the first origin
         $server = $this->serve();
         $guard = self::standIn($server);
@@ -315,7 +315,7 @@ final class GuardPinningTest extends TestCase
     public function testRedirectHopsShareTheTimeout(): void
     {
         // each hop a guarded engine follows itself got a full timeout: a chain could take
-        // (maxRedirects + 1) times as long as one transfer following it (push-in/pam-team#880)
+        // (maxRedirects + 1) times as long as one transfer following it
         $server = $this->serve();
         $guard = self::standIn($server);
         $chain = '/page';
@@ -343,7 +343,7 @@ final class GuardPinningTest extends TestCase
     public function testHeadFiltersInAGuardedCrawlPeekThroughTheGuard(): void
     {
         // SeoFilter / ContentRelevanceFilter peek at the <head> of every discovered link: in a
-        // guarded crawl those peeks must go through the guard too (push-in/pam-team#880)
+        // guarded crawl those peeks must go through the guard too
         $server = $this->serve();
         [$listener, $internal] = self::listener();
         $guard = self::standIn($server);
